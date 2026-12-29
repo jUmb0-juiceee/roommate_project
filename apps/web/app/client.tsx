@@ -3,7 +3,7 @@ import {QueryClient,QueryClientProvider} from '@tanstack/react-query'
 import {useState,useEffect} from 'react'
 import {usePathname} from 'next/navigation'
 import {Auth,Profile} from './identity'
-import {useData,Data,Act,List} from './ui'
+import {useData,Data,List} from './ui'
 import type {Me} from '../../../packages/contracts'
 import {People} from './people'
 import {Housing} from './housing'
@@ -15,12 +15,13 @@ function Shell({children}:{children:React.ReactNode}){
  const [msg,set]=useState(''),[params,update]=useState<URLSearchParams>()
  useEffect(()=>{update(new URLSearchParams(location.search));let timer:ReturnType<typeof setTimeout>;const show=(e:any)=>{set(e.detail);clearTimeout(timer);timer=setTimeout(()=>set(''),5500)};window.addEventListener('status',show);return()=>window.removeEventListener('status',show)},[])
  const refData=useData('reference').data
- const auth=useData<Me>('auth/me',true),me=auth.data
+ const auth=useData<Me>('session',true),me=auth.data?.id?auth.data:undefined
  const profile=useData(path==='profile'&&me?'profile':'')
  const nav:Data=me?{app:'Обзор',people:'Соседи',housing:'Жильё',messages:'Чаты '+(me.messages||''),group:'Группа',applications:'Заявки',notifications:'Уведомления '+(me.unread||''),profile:me.name,...me.role!=='user'&&{admin:'Управление'}}:{housing:'Жильё',login:'Войти',register:'Регистрация'}
  function content(){
  if(!path)return children
  if(path==='rules')return <article><h1>Правила локального демо</h1>Только 18+. Используйте вымышленные сведения. Данные и сообщения сохраняются локально. Анкета видна участникам поиска, объявления публичны. Не публикуйте контакты, адреса и документы. Не переводите деньги до проверки жилья и полномочий автора. Модерация не гарантирует безопасность. Деактивация сохраняет историю. Текст не проходил юридическую проверку.</article>
+ if(auth.error)return 'Сервис временно недоступен'
  if(!params||!refData||auth.isPending)return 'Загрузка…'
  const props={path,params,me,refData}
  if(path==='housing')return <Housing {...props}/>

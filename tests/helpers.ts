@@ -1,5 +1,5 @@
 import {APIRequestContext,expect,Page} from '@playwright/test'
-import {db,query,sql} from '../apps/api/db'
+import {query,sql} from '../apps/api/db'
 export const password='Example!12345'
 export const persona={name:'Мира',city:'Санкт-Петербург',districts:['Невский'],districtRule:'Строго',goal:'Сосед',budget:45000,basis:'Все расходы',startdate:'2030-01-01',enddate:'2030-03-01',min:6,max:12,size:'2 или 3',sleep:'Ранний',clean:'2',noise:'2',guests:'2',sleepRule:'Желательно',cleanRule:'Желательно',noiseRule:'Желательно',guestsRule:'Желательно',pet:'Нет',pets:'Нельзя',smoke:'Нет',smoking:'Нельзя'}
 export function guard(){if(!process.env.DATABASE_URL?.endsWith('/room_test'))throw Error('Use room_test')}

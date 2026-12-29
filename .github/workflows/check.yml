@@ -1,0 +1,34 @@
+name: Check
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: room
+          POSTGRES_PASSWORD: localdemo
+          POSTGRES_DB: room_test
+        ports: ['55432:5432']
+        options: --health-cmd "pg_isready -U room -d room_test" --health-interval 5s --health-retries 20
+    env:
+      APP_ENV: test
+      DATABASE_URL: postgresql://room:localdemo@127.0.0.1:55432/room_test
+      ORIGIN: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prisma generate
+      - run: pnpm lint && pnpm typecheck && pnpm test
+      - run: pnpm migrate && pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: |
+          pnpm start > server.log 2>&1 &
+          curl --retry 30 --retry-connrefused --retry-delay 2 -fsS "$ORIGIN/api/v1/health/ready"
+          pnpm e2e

@@ -1,9 +1,9 @@
 import {z} from 'zod'
-import {route,byId,id,page,empty} from './routes'
+import {route,byId,id,page} from './routes'
 import {query,check,first,one,sql,notify,Row} from './db'
 import {match} from './matching'
 import {money,text} from '../../packages/contracts'
-import {leave,stopForBlock} from './groups'
+import {stopForBlock} from './groups'
 export async function active(uid:string){return (await one(sql`select profile from account where id=${uid} and state='Активна' and status='active'`)).profile}
 export async function allowed(a:string,b:string){check(a!==b&&!await first(sql`select 1 from barriers where src=${a} and dst=${b}`),'Контакт недоступен',403)}
 const filters=z.strictObject({page,scope:z.enum(['all','in','out','skip']).default('all'),district:text.optional(),city:text.optional(),goal:text.optional(),pet:text.optional(),smoke:text.optional(),min:money.optional(),max:money.optional(),from:z.iso.date().optional(),to:z.iso.date().optional(),sort:text.optional(),id:id.optional()})
@@ -34,7 +34,7 @@ route('GET people',filters,async(f,u)=>{
  if(batch.length<100)break
  after=batch.at(-1)!.id
  }
- return rows.slice(f.page*20).map(({seen,...r})=>r)
+ return rows.slice(f.page*20).map(({seen:_seen,...r})=>r)
 })
 export async function readers(cid:string,ids:string[]){for(const uid of ids)await query(sql`insert into reader(cid,uid) values(${cid},${uid}) on conflict do nothing`)}
 route('POST interests',z.strictObject({id,action:z.enum(['like','skip','undo'])}),async({id:b,action},u)=>{
@@ -58,6 +58,7 @@ route('POST interests',z.strictObject({id,action:z.enum(['like','skip','undo'])}
  return {...c,message:'Совпадение! Чат открыт в сообщениях'}
 })
 export async function closePair(a:string,b:string){
+ await query(sql`delete from invite i using team t where t.id=i.gid and ((i.uid=${a} and t.leader=${b}) or (i.uid=${b} and t.leader=${a}))`)
  await query(sql`update chat set closed=true where a=least(${a},${b}) and b=greatest(${a},${b})`)
  await query(sql`delete from interest where src in (${a},${b}) and dst in (${a},${b})`)
 }

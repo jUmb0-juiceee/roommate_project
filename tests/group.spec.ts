@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test'
+import {test,expect} from './fixture'
 import {user,ok,post} from './helpers'
 test('B · chat, invite, budget, leave and access',async({browser,page:a})=>{
  const b=await browser.newPage(),c=await browser.newPage()

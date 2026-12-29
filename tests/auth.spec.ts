@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test'
+import {test,expect} from './fixture'
 test('registration, CSRF, revocation and roles',async({request:r})=>{
  const d={email:Date.now()+'@user.test',name:'Олег',password:'Example!12345',terms:'on',adult:'on'}
  const post=(path:string,data:object)=>r.post('/api/v1/'+path,{data,headers:{origin:'http://127.0.0.1:3000','x-roommate':'1'}})

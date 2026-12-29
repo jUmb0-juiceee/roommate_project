@@ -1,6 +1,6 @@
 import {z} from 'zod'
 import {route,byId,id,page} from './routes'
-import {one,query,check,first,sql,notify,Row} from './db'
+import {one,query,check,sql,notify,Row} from './db'
 import {assets,area} from './identity'
 import {stopRequests,roster,membership,summary} from './groups'
 import {money,text,optional,yes} from '../../packages/contracts'

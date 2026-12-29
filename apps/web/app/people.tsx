@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react'
-import {Act,List,Data,Form,Fields,api,flash,Field,useData} from './ui'
+import {Act,List,Data,Form,Fields,api,flash,Field} from './ui'
 import {goals,yes} from '../../../packages/contracts'
 export function Report({kind,target}:{kind:string,target:string|number}){
  return <details><summary>Пожаловаться</summary><Form path="reports" title="Отправить жалобу" extra={{kind,target}} fields={[[ 'reason','Причина',['Спам','Мошенничество','Поведение','Недостоверность','Другое']],['comment','Комментарий','textarea',true]]}/></details>

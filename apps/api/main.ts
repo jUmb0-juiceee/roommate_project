@@ -19,7 +19,7 @@ if(!origin||!process.env.DATABASE_URL||!['development','production','test'].incl
 @Controller()
 class Api{
  @Get('health/live') live(){return {ok:true}}
- @Get('health/ready') async ready(){await db.$queryRaw`select id from city limit 1`;return {ok:true,demo}}
+ @Get('health/ready') async ready(){await db.$queryRaw`select id from city limit 1`;return {ok:true,demo,test:process.env.DATABASE_URL?.endsWith('/room_test')}}
  @All('*path') async handle(@Req() req:Request,@Res() res:Response){
  const path=req.method+' '+req.path.slice(8)
  try{
@@ -48,10 +48,10 @@ async function start(){
  app.setGlobalPrefix('api/v1')
  app.use((req:Request,res:Response,next:NextFunction)=>{res.locals.id=randomUUID();const t=Date.now();res.set('Cache-Control','private, no-store');res.on('finish',()=>console.log(JSON.stringify({id:res.locals.id,path:req.path,status:res.statusCode,ms:Date.now()-t})));next()})
  const limiter=(limit:number)=>rateLimit({limit,windowMs:60000,message:{code:429,message:'Слишком часто. Повторите через минуту'}})
- app.use(['/api/v1/auth/login','/api/v1/auth/register'],limiter(25))
+ app.use(['/api/v1/auth/login','/api/v1/auth/register'],limiter(process.env.APP_ENV==='test'?120:35))
  app.use(['/api/v1/messages/send','/api/v1/interests','/api/v1/reports','/api/v1/media/upload'],limiter(80))
- app.use(limiter(1200))
- app.useBodyParser?.('json',{limit:'8mb'})
+ app.use(limiter(2400))
+ app.useBodyParser('json',{limit:'8mb'})
  if(process.env.APP_ENV!=='production'){
  const doc=new DocumentBuilder().setTitle('ROOMMATE').setVersion('1').addCookieAuth('rm').build()
  const paths:any={}

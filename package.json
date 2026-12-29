@@ -6,13 +6,14 @@
     "node": ">=22.16 <25"
   },
   "scripts": {
+    "start": "concurrently \"pnpm api\" \"next start apps/web -H 127.0.0.1\"",
     "dev": "concurrently \"pnpm api\" \"next dev apps/web -H 127.0.0.1 --webpack\"",
     "api": "tsx --env-file-if-exists=.env apps/api/main.ts",
     "migrate": "prisma migrate deploy",
     "seed": "tsx --env-file-if-exists=.env prisma/seed.ts",
     "build": "tsc -p apps/api && next build apps/web --webpack",
     "typecheck": "tsc --noEmit && tsc -p apps/web --noEmit",
-    "lint": "prettier --check apps/api apps/web/app packages tests prisma/seed.ts",
+    "lint": "oxlint --deny-warnings apps/api apps/web/app packages tests prisma/seed.ts",
     "test": "vitest run tests/unit.test.ts",
     "e2e": "playwright test"
   },
@@ -22,32 +23,33 @@
     "@nestjs/platform-express": "11",
     "@nestjs/swagger": "11",
     "@prisma/client": "6",
-    "prisma": "6",
+    "@tailwindcss/postcss": "4",
+    "@tanstack/react-query": "5",
+    "argon2": "0.44",
+    "express-rate-limit": "8",
+    "lucide-react": "0.577.0",
     "next": "16",
+    "prisma": "6",
     "react": "19",
     "react-dom": "19",
-    "zod": "4",
+    "react-hook-form": "7",
     "reflect-metadata": "0.2",
     "rxjs": "7",
     "sharp": "0.34",
-    "argon2": "0.44",
-    "express-rate-limit": "8",
-    "@tanstack/react-query": "5",
-    "react-hook-form": "7",
-    "lucide-react": "0.577.0",
     "tailwindcss": "4",
-    "@tailwindcss/postcss": "4"
+    "zod": "4"
   },
   "devDependencies": {
+    "@playwright/test": "1",
     "@types/express": "5",
     "@types/node": "22",
     "@types/react": "19",
     "@types/react-dom": "19",
-    "@playwright/test": "1",
-    "typescript": "5.9",
-    "tsx": "4",
-    "vitest": "4",
     "concurrently": "9",
-    "prettier": "3"
+    "oxlint": "^1.100.0",
+    "prettier": "3",
+    "tsx": "4",
+    "typescript": "5.9",
+    "vitest": "4"
   }
 }

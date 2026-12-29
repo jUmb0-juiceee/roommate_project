@@ -1,6 +1,6 @@
 import {query,one,first,sql,check,notify,Row} from './db'
 import {match} from './matching'
-import {route,byId,id,empty,page} from './routes'
+import {route,byId,id,empty} from './routes'
 import {z} from 'zod'
 import {active,allowed,readers} from './people'
 export async function stopRequests(condition:ReturnType<typeof sql>,reason:string){
@@ -18,7 +18,9 @@ export function summary(rows:Row[]){
  const narrow=ps.map(p=>p.districts||[]).filter(ds=>ds.length)
  const districts=narrow.length?narrow.reduce((a:string[],b:string[])=>a.filter(d=>b.includes(d))):[]
  const sizes=['2','3'].filter(n=>ps.every(p=>p.size?.includes(n)))
- const conflict=ps.some((p,i)=>!p.budget||ps.slice(i+1).some(q=>!match(p,q)))||!sizes.some(n=>Number(n)>=rows.length)||!!narrow.length&&!districts.length&&ps.every(p=>p.districtRule==='Строго')
+ const strict=ps.filter(p=>p.districtRule==='Строго'&&p.districts?.length)
+ const strictConflict=strict.length>0&&!strict[0].districts.some((d:string)=>strict.every(p=>p.districts.includes(d)))
+ const conflict=strictConflict||ps.some((p,i)=>!p.budget||ps.slice(i+1).some(q=>!match(p,q)))||!sizes.some(n=>Number(n)>=rows.length)||!!narrow.length&&!districts.length&&ps.every(p=>p.districtRule==='Строго')
  return {conflict,sizes,districts,city:ps[0]?.city,budget:ps.reduce((s,p)=>s+(p.budget||0),0),uncertain:ps.some(p=>p.basis!=='Все расходы'),start:ps.map(p=>p.startdate).sort().at(-1),end:ps.map(p=>p.enddate).sort()[0],min:Math.max(...ps.map(p=>p.min)),max:Math.min(...ps.map(p=>p.max)),members:rows.map(({id,name})=>({id,name}))}
 }
 async function changed(gid:string){

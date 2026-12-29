@@ -1,3 +1,4 @@
+import {stopRequests} from './groups'
 import {route,empty,demo,byId} from './routes'
 import {check,query,one,first,sql} from './db'
 import {profile,complete,text} from '../../packages/contracts'
@@ -26,7 +27,9 @@ for(const method of ['login','register'])route('POST auth/'+method,method==='log
  return {id:uid}
 },'public')
 route('POST auth/logout',empty,async(_,u,req,res)=>{await query(sql`delete from session where token=${u.token}`);res.clearCookie('rm')})
-route('GET auth/me',empty,async(_,u)=>one(sql`select id,name,state,role,(select count(*)::int from notice where uid=a.id and not seen) unread,(select count(*)::int from reader r join message m on m.cid=r.cid and m.id>r.pos and m.uid<>r.uid where r.uid=a.id) messages from account a where id=${u.id}`))
+const me=(u:Record<string,any>)=>one(sql`select id,name,state,role,(select count(*)::int from notice where uid=a.id and not seen) unread,(select count(*)::int from reader r join message m on m.cid=r.cid and m.id>r.pos and m.uid<>r.uid where r.uid=a.id) messages from account a where id=${u.id}`)
+route('GET auth/me',empty,async(_,u)=>me(u))
+route('GET session',empty,async(_,u)=>u.id?me(u):{guest:true},'public')
 route('GET reference',empty,async()=>({cities:await query(sql`select * from city order by id limit 100`),demo,...demo&&{accounts:['anna','max','ira','owner','moderator','admin','team'],password:'Roommate!2026'}}),'public')
 route('GET profile',empty,async(_,u)=>{const a=await one(sql`select profile,name,state from account where id=${u.id}`);return {...a.profile,name:a.name,state:a.state}})
 export async function assets(ids:string[],uid:string){for(const id of ids)await one(sql`select id from asset where id=${id} and uid=${uid}`)}
@@ -35,6 +38,9 @@ export async function area(city:string,districts:string[]){
 }
 route('POST profile',z.strictObject({state:z.enum(['Черновик','Заполнена','Активна','Пауза','Скрыта']),data:profile.partial()}),async({state,data},u)=>{
  if(state!=='Черновик')complete.parse(data)
+ const old=await one(sql`select profile from account where id=${u.id}`)
+ const keys=['city','districts','budget','min','max','startdate','enddate','size','basis','entry','districtRule','sleep','sleepRule','noise','noiseRule','clean','cleanRule','guests','guestsRule','pet','pets','smoke','smoking','goal']
+ if(keys.some(k=>JSON.stringify(old.profile[k])!==JSON.stringify((data as Record<string,unknown>)[k])))await stopRequests(sql`r.gid is not null and ${u.id}=any(r.participants) and r.state in ('Согласование','Предложено время')`,'Условия участника изменились. Нужно повторное согласование')
  if(data.city)await area(data.city,data.districts||[])
  if(data.avatar)await assets([String(data.avatar)],u.id)
  await query(sql`update account set name=${data.name||u.name},profile=${JSON.stringify(data)}::jsonb,city=${data.city??null},state=${state},districts=${data.districts||[]}::text[],budget=${data.budget??null}::int,startdate=${data.startdate??null}::date,enddate=${data.enddate??null}::date,avatar=${data.avatar||null},seen=now() where id=${u.id}`)

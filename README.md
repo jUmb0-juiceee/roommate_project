@@ -1,0 +1,62 @@
+# ROOMMATE
+
+Локальная демонстрация совместной аренды, 18+. Не публикуйте порты в сети. Требования в ROOMMATE_SPEC.md, ход проверки в IMPLEMENTATION_STATUS.md, аккаунты и порядок действий в [DEMO.md](DEMO.md).
+
+## Docker Desktop с Linux containers
+
+В PowerShell из корня проекта при свободных 3000 и 55432
+
+```powershell
+Copy-Item .env.example .env
+docker compose build api
+docker compose up -d --wait
+docker compose exec -T api pnpm seed
+```
+
+Первую команду выполняйте только если .env ещё нет. API применяет миграции при старте. Откройте [ROOMMATE](http://127.0.0.1:3000), [Swagger](http://127.0.0.1:3000/api/docs) или [готовность](http://127.0.0.1:3000/api/v1/health/ready). Используйте именно 127.0.0.1 для проверки Origin. Остановка через `docker compose stop` сохраняет данные. Образы собираются из одного Dockerfile. Данные в томах pg и media. Для разработки без демо задайте DEMO_MODE=false на отдельной чистой БД и пропустите seed. Флаг не стирает уже созданные учётные записи.
+
+## Node.js 22 и pnpm 10.28.2
+
+С тем же .env и остановленными контейнерами web и api
+
+```powershell
+docker compose up -d postgres
+pnpm install --frozen-lockfile
+pnpm exec prisma generate
+pnpm migrate
+pnpm seed
+pnpm dev
+```
+
+Web на том же URL, Nest на 127.0.0.1:4000. Изменения API требуют перезапуска. В режиме Node каталог media находится в корне, отдельно от Docker. Остановка Ctrl+C.
+
+## Проверки
+
+`pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`. Для интеграционных и браузерных тестов освободите порты 3000 и 4000, используйте отдельную базу. В Windows тесты используют установленный Edge, в Linux нужен Chromium Playwright. Создание базы требуется один раз.
+
+```powershell
+docker compose exec -T postgres createdb -U room room_test
+$env:DATABASE_URL='postgresql://room:localdemo@127.0.0.1:55432/room_test'
+$env:APP_ENV='test'
+$env:DEMO_MODE='false'
+pnpm migrate
+pnpm start
+```
+
+Во втором терминале задайте тот же DATABASE_URL и выполните `pnpm e2e`. Фикстуры создают отдельные учётные записи и не используют seed. Закройте тестовые терминалы перед обычным запуском. Автоматизация в .github/workflows/check.yml.
+
+## Данные
+
+Сделайте копию перед изменением данных, остановив web и api. Пример для локального PostgreSQL, имя новой базы восстановления должно быть свободно.
+
+```powershell
+docker compose exec -T postgres pg_dump -U room -Fc -f /tmp/demo.dump room_demo
+docker compose cp postgres:/tmp/demo.dump ./demo.dump
+docker compose cp ./demo.dump postgres:/tmp/demo.dump
+docker compose exec -T postgres createdb -U room room_restore_check
+docker compose exec -T postgres pg_restore -U room -d room_restore_check /tmp/demo.dump
+```
+
+Отдельно копируйте media вместе с дампом. В Docker используйте `docker compose cp api:/app/media ./media-backup`. Восстанавливайте на новом томе с владельцем node, проверяйте чтение до переключения. Разрушительный сброс только чистого демо описан в prisma/reset-demo.ts. Сценарий требует явного флага, откажется при посторонних аккаунтах и не удаляет файлы медиа. Для обычного запуска он не нужен.
+
+[Архитектура и P2](docs/architecture.md) · [Риски и доступ](docs/security.md)

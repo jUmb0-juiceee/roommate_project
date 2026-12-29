@@ -1,6 +1,6 @@
-import {route,id,page,byId,empty} from './routes'
+import {route,id,page,empty} from './routes'
 import {z} from 'zod'
-import {one,query,check,first,sql,notify} from './db'
+import {one,query,check,sql,notify} from './db'
 import {chat,allowed,active} from './people'
 import {leave,stopRequests} from './groups'
 route('POST reports',z.strictObject({kind:z.enum(['Анкета','Объявление','Сообщение']),target:z.union([id,z.number().int().positive()]),reason:z.enum(['Спам','Мошенничество','Поведение','Недостоверность','Другое']),comment:z.string().max(500).optional()}),async(d,u)=>{

@@ -1,6 +1,6 @@
 import {useState} from 'react'
 import {useForm} from 'react-hook-form'
-import {Data,Field,Fields,Form,Act,List,useAction,useData,flash} from './ui'
+import {Data,Field,Fields,Form,Act,List,useAction,useData} from './ui'
 import {Report,Filters} from './people'
 import {Upload} from './identity'
 import {Apply} from './journey'
@@ -31,7 +31,7 @@ export function Listing({l,me,scope,group=false}:Data){
  {!group&&<label>Жильцов<select value={n} onChange={e=>set(+e.target.value)}>{l.costs.map((x:Data)=><option key={x.n}>{x.n}</option>)}</select></label>}
  {c?<div className="panel"><strong>{c.monthlyUnknown?'От ':''}{rub(c.monthly)} в месяц</strong><p>Доли · {c.shares.map(rub).join(' / ')}</p><p>Въезд · {c.entryUnknown?'от ':''}{rub(c.entry)}<br/>{c.initial.map(rub).join(' / ')}</p><small>Первый месяц включён. {c.entryUnknown&&'Есть неизвестные расходы. '}{c.fit}</small></div>:<strong>Недостаточно мест</strong>}
  <details><summary>Условия и фото</summary><p>{d.description}</p><p>{l.city} · {d.location} {d.area&&d.area+' м²'}</p><p>Мебель — {d.furniture}, животные — {d.pet}, курение — {d.smoke}, группа — {d.sharing}</p><p>КУ · {d.utilities} {d.utilities==='Отдельно'&&d.utility+' ₽'}<br/>Залог · {d.deposit===''||d.deposit==null?'уточнить':d.deposit+' ₽'}<br/>Комиссия · {d.fee} {d.fee==='Процент'?d.amount+'% аренды':d.fee==='Сумма'?d.amount+' ₽':''}<br/>Прочее · {d.regular} ₽ ежемесячно, {d.once} ₽ разово</p><p>{d.contact}</p>{l.photos.map((p:string)=><img key={p} alt={l.title} src={'/api/v1/media?id='+p}/>)}</details>
- {scope==='listings'?<><a className="btn" href={'/listings?id='+id}>Изменить</a><div className="row">{[...l.state==='Опубликовано'?['Продлить']:l.state==='На проверке'?[]:['На проверке'],...l.state!=='Пауза'?['Пауза']:[],...l.state!=='Архив'?['Архив']:[]].map(action=><Act key={action} path="listings/action" data={{id,action}}>{action==='На проверке'?'На модерацию':action}</Act>)}</div></>:scope==='admin'?<Form path="admin/listings" title="Применить решение" extra={{id,revision:l.revision}} fields={[[ 'action','Решение',l.live?['Снято']:['Опубликовано','Отклонено']],['reason','Основание','text']]}/>:me?<>{scope!=='saved'&&<Act path="saved/add" data={{id}}>В избранное</Act>}
+ {scope==='listings'?<><a className="btn" href={'/listings?id='+id}>Изменить</a><div className="row">{[...l.state==='Опубликовано'?['Продлить']:l.state==='На проверке'?[]:['На проверке'],...l.state!=='Пауза'?['Пауза']:[],...l.state!=='Архив'?['Архив']:[]].map(action=><Act key={action} path="listings/action" data={{id,action}}>{action==='На проверке'?'На модерацию':action}</Act>)}</div></>:scope==='admin'?['Опубликовано','На проверке'].includes(l.state)&&<Form path="admin/listings" title="Применить решение" extra={{id,revision:l.revision}} fields={[[ 'action','Решение',l.state==='Опубликовано'?['Снято']:['Опубликовано','Отклонено']],['reason','Основание','text']]}/>:me?<>{scope!=='saved'&&<Act path="saved/add" data={{id}}>В избранное</Act>}
  {!group&&<Act path="saved/add" data={{id,group:true}}>В список группы</Act>}
  {!l.mine&&<><Apply l={l} group={group}/><Report kind="Объявление" target={id}/></>}</>:<a href="/login">Войти для заявки</a>}</>
 }

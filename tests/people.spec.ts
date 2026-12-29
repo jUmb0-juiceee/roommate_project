@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test'
+import {test,expect} from './fixture'
 import {user,ok,post,persona,password,guard} from './helpers'
 test('A · wizard, persistence, filter and hard exclusion',async({browser,page:p})=>{
  guard()

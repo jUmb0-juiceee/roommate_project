@@ -9,7 +9,7 @@ export async function api<T=Data>(path:string,body?:Data):Promise<T>{
  return value
 }
 export function useData<T=Data>(path:string,poll=false){
- return useQuery({queryKey:[path],queryFn:()=>api<T>(path),enabled:!!path,refetchInterval:poll?4000:false,retry:1})
+ return useQuery({queryKey:[path],queryFn:()=>api<T>(path),enabled:!!path,refetchInterval:poll?q=>q.state.error?16000:4000:false,retry:1})
 }
 export function useAction(){
  const qc=useQueryClient()
