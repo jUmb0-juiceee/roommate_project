@@ -1,3 +1,4 @@
+import {query,sql} from "../apps/api/db";
 import { test, expect, Page } from "./fixture";
 import { user, ok, post, listing } from "./helpers";
 test("C · shortlist, approvals, visit, result and manual link", async ({
@@ -112,6 +113,11 @@ test("C · shortlist, approvals, visit, result and manual link", async ({
   expect((await m.request.get("/api/v1/calendar?id=" + r.id)).status()).toBe(
     404,
   );
+  const future=await current(a)
+  expect((await post(a.request,"applications/action",{id:r.id,version:future.version,action:"Посмотрели"})).status()).toBe(409)
+  await ok(a.request,"applications/check",{id:r.id,slot:future.slot,item:1,checked:true})
+  expect((await current(a)).checks).toEqual([1]);expect((await current(b)).checks).toEqual([])
+  await query(sql`update request set slot=now()-interval '1 minute' where id=${r.id}`)
   for (const action of ["Посмотрели", "Заселились"])
     for (const p of [c, b, a]) {
       const r = await current(p);

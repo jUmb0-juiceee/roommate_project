@@ -43,7 +43,7 @@ export function Journey({ params, me }: Data) {
             <h2>{r.title}</h2>
             <strong>{r.state}</strong>
             {!r.live && !r.done && (
-              <p>Объект недоступен. Дождитесь продления или отзовите заявку.</p>
+              <p>Объект недоступен. Проверьте доступные действия ниже.</p>
             )}
             <p>
               {r.details.intro} · заезд {r.details.date}
@@ -74,16 +74,16 @@ export function Journey({ params, me }: Data) {
                     "Сверить расходы и возврат залога",
                     "Осмотреть комнаты и технику",
                     "Обсудить соседей, гостей и тишину",
-                  ].map((x) => (
+                  ].map((x,i) => (
                     <label key={x}>
-                      <input type="checkbox" /> {x}
+                      <input type="checkbox" checked={r.checks.includes(i)} onChange={e=>send("applications/check",{id:r.id,slot:r.slot,item:i,checked:e.target.checked})}/> {x}
                     </label>
                   ))}
-                  <small>Отметки действуют до закрытия страницы.</small>
+                  <small>Личные отметки сохраняются до переноса просмотра.</small>
                 </details>
               </>
             )}
-            {r.approved > 0 && <p>Подтверждений · {r.approved}</p>}
+            {r.negatives>0&&<p>Сообщили об отсутствии сделки · {r.negatives}</p>}{r.state==="Просмотр подтверждён"&&Date.parse(r.slot)>Date.now()&&<small>Отметить факт просмотра можно с назначенного времени.</small>}{r.approved > 0 && <p>Подтверждений · {r.approved}</p>}
             {r.cid && <a href={"/messages?id=" + r.cid}>Чат заявки →</a>}
             {r.actions.map((action: string) => {
               const data = { id: r.id, version: r.version, action };

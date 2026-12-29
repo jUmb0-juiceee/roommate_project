@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import {maintain} from "./maintenance";
 import { NestFactory } from "@nestjs/core";
 import {
   Controller,
@@ -197,7 +198,9 @@ async function start() {
       void collectDeleted().catch(() => console.error("Media cleanup pending")),
     300000,
   ).unref();
-  app.enableShutdownHooks();
+  const tick=()=>void maintain().catch(()=>console.error("Maintenance pending"))
+ tick();setInterval(tick,60000).unref()
+ app.enableShutdownHooks();
   await app.listen(
     4000,
     process.env.CONTAINER === "true" ? "0.0.0.0" : "127.0.0.1",

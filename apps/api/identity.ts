@@ -148,7 +148,7 @@ route(
       )
     )
       await stopRequests(
-        sql`r.gid is not null and ${u.id}=any(r.participants) and r.state in ('Согласование','Предложено время')`,
+        sql`r.gid is not null and ${u.id}=any(r.participants) and r.state in ('Согласование','Отправлена','Обсуждение','Предложено время')`,
         "Условия участника изменились. Нужно повторное согласование",
       );
     if (data.city) await area(data.city, data.districts || []);

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { route, id, page } from "./routes";
 import { query, check, one, sql, notify, Row } from "./db";
@@ -16,7 +17,7 @@ const terminal = [
   "Отклонена",
   "Отмена",
   "Заселились",
-  "Без сделки",
+  "Без сделки","Расхождение ответов",
 ];
 async function eligibility(
   l: Row,
@@ -123,17 +124,16 @@ function available(r: Row, uid: string) {
   const list: string[] = [];
   if (!owner && [pending, sent, open, proposed].includes(r.state))
     list.push("Отозвать");
-  if (!r.live) return list;
+  if(!r.live && ![confirmed,viewed].includes(r.state))return list;
   if (r.state === pending && !owner && !approved) list.push("Согласовать");
   if (r.state === sent && owner) list.push("Обсудить", "Отклонить");
   if (r.state === open && canSuggest) list.push("Предложить время");
   if (r.state === proposed) {
-    if (!approved) list.push("Подтвердить");
+    if (!approved&&r.slot.getTime()>Date.now()) list.push("Подтвердить");
     list.push("Перенести");
   }
   if (r.state === confirmed) {
-    if (!approved) list.push("Посмотрели");
-    list.push("Отменить", "Перенести");
+    if (!approved&&r.slot.getTime()<=Date.now())list.push("Посмотрели");list.push("Отменить");if(!r.approvals.length&&r.live)list.push("Перенести");
   }
   if (r.state === viewed && !approved) list.push("Заселились", "Без сделки");
   return list;
@@ -147,7 +147,7 @@ route(
   }),
   async (f, u) => {
     const rows =
-      await query(sql`select r.id,r.uid,r.gid,r.version,r.state,r.slot,r.details,r.cid,r.done,r.approvals,r.participants,l.owner,l.title,(l.state='Опубликовано' and l.expires>now() and l.revision=r.revision) live from request r join listing l on l.id=r.lid where ${access(u.id)}
+      await query(sql`select r.id,r.uid,r.gid,r.version,r.state,r.slot,r.details,r.cid,r.done,r.approvals,cardinality(r.negative) negatives,array(select item from visit_check where uid=${u.id} and rid=r.id) checks,r.participants,l.owner,l.title,(l.state='Опубликовано' and l.expires>now() and l.revision=r.revision) live from request r join listing l on l.id=r.lid where ${access(u.id)}
  ${f.id ? sql`and r.id=${f.id}` : sql``}${f.scope ? sql`and (l.owner=${u.id})=${f.scope === "in"}` : sql``}
  order by (select max(id) from event where rid=r.id) desc,r.id limit 20 offset ${f.page * 20}`);
     return Promise.all(
@@ -179,10 +179,13 @@ route(
     const r = await one(
       sql`select r.*,l.owner,l.city,l.district,l.capacity,l.available::text,l.details conditions,l.revision currentrevision,(l.state='Опубликовано' and l.expires>now() and l.revision=r.revision) live from request r join listing l on l.id=r.lid where r.id=${d.id} and ${access(u.id)} for update`,
     );
+    const fingerprint=createHash("sha256").update(JSON.stringify(d)).digest("hex")
+    if(d.version<r.version && (await query(sql`select 1 from request_action where rid=${d.id} and uid=${u.id} and version=${d.version} and payload->>'hash'=${fingerprint}`)).length)return
     check(
       d.version === r.version && available(r, u.id).includes(d.action),
       "Состояние изменилось или действие недоступно",
     );
+    await query(sql`insert into request_action values(${d.id},${d.version}::int,${u.id},jsonb_build_object('hash',${fingerprint}::text))`)
     const all = [...r.participants, r.owner];
     let { state, slot, proposer, cid, approvals, submitted } = r;
     const vote = (ids: string[]) => {
@@ -234,6 +237,7 @@ route(
         if (vote(all)) state = confirmed;
         break;
       case "Перенести":
+ await query(sql`delete from visit_check where rid=${d.id}`);
         state = open;
         slot = null;
         proposer = null;
@@ -246,10 +250,9 @@ route(
         if (vote(all)) state = viewed;
         break;
       case "Заселились":
-        if (vote(all)) state = "Заселились";
-        break;
       case "Без сделки":
-        state = "Без сделки";
+        if(d.action==="Без сделки")r.negative.push(u.id)
+        if(vote(all))state=r.negative.length===0?"Заселились":r.negative.length===all.length?"Без сделки":"Расхождение ответов";
         break;
     }
     if (state !== r.state) approvals = state === proposed ? [u.id] : [];
@@ -257,12 +260,12 @@ route(
     if (done && cid)
       await query(sql`update chat set closed=true where id=${cid}`);
     await query(
-      sql`update request set state=${state},slot=${slot}::timestamptz,proposer=${proposer},approvals=${approvals}::text[],submitted=${submitted},done=${done},cid=${cid},version=version+1 where id=${d.id}`,
+      sql`update request set negative=${r.negative}::text[],state=${state},slot=${slot}::timestamptz,proposer=${proposer},approvals=${approvals}::text[],submitted=${submitted},done=${done},cid=${cid},version=version+1 where id=${d.id}`,
     );
     await record(
       { ...r, state, submitted },
       u.id,
-      [u.name, d.action, state, slot?.toISOString(), d.reason]
+      [u.name, d.action, r.state+ " → "+state, (slot||r.slot)?.toISOString(), d.reason]
         .filter(Boolean)
         .join(" · "),
     );
@@ -293,3 +296,8 @@ route("GET calendar", z.strictObject({ id }), async (f, u, req, res) => {
   ];
   res.attachment("visit.ics").type("text/calendar").send(lines.join("\r\n"));
 });
+route("POST applications/check",z.strictObject({id,slot:z.iso.datetime(),item:z.number().int().min(0).max(3),checked:z.boolean()}),async(d,u)=>{
+await one(sql`select r.id from request r join listing l on l.id=r.lid where r.id=${d.id} and r.slot=${d.slot}::timestamptz and r.state=${confirmed} and ${access(u.id)} for update`)
+if(d.checked)await query(sql`insert into visit_check values(${d.id},${u.id},${d.item}::int) on conflict do nothing`)
+else await query(sql`delete from visit_check where rid=${d.id} and uid=${u.id} and item=${d.item}`)
+})
