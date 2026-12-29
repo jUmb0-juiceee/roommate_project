@@ -1,0 +1,43 @@
+name: roommate-private
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: room
+      POSTGRES_PASSWORD: ${ROOM_DB_PASSWORD:?set ROOM_DB_PASSWORD}
+      POSTGRES_DB: room_private
+    volumes: [pg:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U room -d room_private"]
+      interval: 3s
+      retries: 30
+  api:
+    image: roommate-release
+    build: .
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql://room:${ROOM_DB_PASSWORD:?set ROOM_DB_PASSWORD}@postgres:5432/room_private
+      ORIGIN: ${ROOM_ORIGIN:?set HTTPS ROOM_ORIGIN}
+      DEMO_MODE: "false"
+      CONTAINER: "true"
+    volumes: [media:/app/media]
+    command: ["sh","-c","pnpm migrate && exec node dist/apps/api/main.js"]
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:4000/api/v1/health/ready').then(r=>process.exit(+!r.ok))"]
+      interval: 5s
+      retries: 25
+  web:
+    image: roommate-release
+    depends_on:
+      api: {condition: service_healthy}
+    ports: ["127.0.0.1:3000:3000"]
+    command: ["pnpm","exec","next","start","apps/web","-H","0.0.0.0"]
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/').then(r=>process.exit(+!r.ok))"]
+      interval: 5s
+      retries: 20
+volumes:
+  pg:
+  media:

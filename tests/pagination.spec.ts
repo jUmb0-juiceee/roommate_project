@@ -36,5 +36,12 @@ test("SQL prefilter, stable ranking, no private fields, pagination across batche
       "seen",
     ])
       expect(x).not.toHaveProperty(key);
+  await query(sql`insert into account(email,name,hash,state,city,districts,budget,startdate,enddate,profile)
+ select gen_random_uuid()::text||'@user.test','Кандидат '||n,hash,state,city,districts,budget,startdate,enddate,profile
+ from account cross join generate_series(131,1510) n where id=${uid}`);
+  const last = await get(75);
+  expect(last).toHaveLength(1);
+  expect(first.map((x: { id: string }) => x.id)).not.toContain(last[0].id);
+  expect(await get(76)).toHaveLength(0);
   expect((await page.request.get("/api/v1/people?page=-1")).status()).toBe(400);
 });
