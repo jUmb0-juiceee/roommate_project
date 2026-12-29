@@ -10,3 +10,9 @@ media
 test-results
 playwright-report
 ROOMMATE_SPEC.md
+*.dump
+media-backup
+**/*.dump
+**/media-backup
+**/test-results
+**/.env*

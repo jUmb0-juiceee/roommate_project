@@ -1,73 +1,584 @@
-import {useState} from 'react'
-import {useForm} from 'react-hook-form'
-import {Data,Field,Fields,Form,Act,List,useAction,useData} from './ui'
-import {Report,Filters} from './people'
-import {Upload} from './identity'
-import {Allocation} from './settings'
-import {Apply} from './journey'
-const kinds=['Квартира','Комната','Место'],yes=['Да','Нет'],sharing=[...yes,'Уточнить']
-function Editor({l={},refData}:Data){
- const [photos,set]=useState<string[]>(l.photos||[])
- const send=useAction()
- const defaults={city:refData.cities[0].id,regular:0,once:0,contact:'Чат платформы',...l,...l.details,rights:false,permission:false}
- const {register,watch}=useForm<Data>({defaultValues:defaults})
- const head:Field[]=[['title','Заголовок','text'],['kind','Тип и единица аренды',kinds],['city','Город',refData.cities.map((c:Data)=>c.id)],['district','Район',refData.cities[0].districts],['available','Свободно с','date'],['capacity','Вместимость','number'],['rent','Аренда, ₽/мес. за единицу','number']]
- const tail:Field[]=[['role','Ваша роль',['Собственник','Представитель','Жилец']],['description','Описание от 5 символов','textarea'],['location','Ориентир без адреса','text',true],['metro','Метро','text',true],['rooms','Комнат','number',true],['area','Площадь, м²','number',true],['months','От скольких месяцев','number'],['furniture','Мебель',yes],['pet','Можно питомцев',yes],['smoke','Можно курить',yes],['sharing','Совместная аренда',sharing],['contact','Как связаться без контактов','text'],['utilities','Коммунальные',['Включены','Отдельно','Неизвестно']],['utility','Отдельные КУ, ₽','number',watch('utilities')!=='Отдельно'],['deposit','Залог, ₽ (пусто — неизвестно)','number',true],['fee','Комиссия',['Нет','Процент','Сумма','Неизвестно']],['amount','Размер в ₽ или % аренды','number',!['Сумма','Процент'].includes(watch('fee'))],['regular','Другие в месяц, ₽','number'],['once','Другие при въезде, ₽','number'],['rights','Есть права на материалы и публикацию','checkbox'],['permission','Получено разрешение на подселение','checkbox',watch('role')!=='Жилец']]
- return <form className="panel" onSubmit={e=>{
- e.preventDefault();const fd=new FormData(e.currentTarget)
- const read=(fields:Field[])=>Object.fromEntries(fields.filter(([k])=>fd.has(k)).map(([k])=>[k,fd.get(k)]))
- send('listings',{...read(head),details:read(tail),photos,id:l.id,revision:l.revision},'/listings')
- }}><h2>{l.id?'Изменить объявление':'Новое объявление'}</h2><Fields fields={head} register={register}/><small>Для места аренда умножается на число жильцов. Остальные суммы вводите за весь объект. Декларация прав не является проверкой.</small><Fields fields={tail} register={register}/><Upload ids={photos} onChange={set} max={8}/><button>Сохранить объявление</button></form>
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { Data, Field, Fields, Form, Act, List, useAction, useData } from "./ui";
+import { Report, Filters } from "./people";
+import { Upload } from "./identity";
+import { Allocation } from "./settings";
+import { Apply } from "./journey";
+const kinds = ["Квартира", "Комната", "Место"],
+  yes = ["Да", "Нет"],
+  sharing = [...yes, "Уточнить"];
+function Editor({ l = {}, refData }: Data) {
+  const [photos, set] = useState<string[]>(l.photos || []);
+  const send = useAction();
+  const defaults = {
+    city: refData.cities[0].id,
+    regular: 0,
+    once: 0,
+    contact: "Чат платформы",
+    ...l,
+    ...l.details,
+    rights: false,
+    permission: false,
+  };
+  const { register, watch } = useForm<Data>({ defaultValues: defaults });
+  const head: Field[] = [
+    ["title", "Заголовок", "text"],
+    ["kind", "Тип и единица аренды", kinds],
+    ["city", "Город", refData.cities.map((c: Data) => c.id)],
+    ["district", "Район", refData.cities[0].districts],
+    ["available", "Свободно с", "date"],
+    ["capacity", "Вместимость", "number"],
+    ["rent", "Аренда, ₽/мес. за единицу", "number"],
+  ];
+  const tail: Field[] = [
+    ["role", "Ваша роль", ["Собственник", "Представитель", "Жилец"]],
+    ["description", "Описание от 5 символов", "textarea"],
+    ["location", "Ориентир без адреса", "text", true],
+    ["metro", "Метро", "text", true],
+    ["rooms", "Комнат", "number", true],
+    ["area", "Площадь, м²", "number", true],
+    ["months", "От скольких месяцев", "number"],
+    ["furniture", "Мебель", yes],
+    ["pet", "Можно питомцев", yes],
+    ["smoke", "Можно курить", yes],
+    ["sharing", "Совместная аренда", sharing],
+    ["contact", "Как связаться без контактов", "text"],
+    ["utilities", "Коммунальные", ["Включены", "Отдельно", "Неизвестно"]],
+    ["utility", "Отдельные КУ, ₽", "number", watch("utilities") !== "Отдельно"],
+    ["deposit", "Залог, ₽ (пусто — неизвестно)", "number", true],
+    ["fee", "Комиссия", ["Нет", "Процент", "Сумма", "Неизвестно"]],
+    [
+      "amount",
+      "Размер в ₽ или % аренды",
+      "number",
+      !["Сумма", "Процент"].includes(watch("fee")),
+    ],
+    ["regular", "Другие в месяц, ₽", "number"],
+    ["once", "Другие при въезде, ₽", "number"],
+    ["rights", "Есть права на материалы и публикацию", "checkbox"],
+    [
+      "permission",
+      "Получено разрешение на подселение",
+      "checkbox",
+      watch("role") !== "Жилец",
+    ],
+  ];
+  return (
+    <form
+      className="panel"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget);
+        const read = (fields: Field[]) =>
+          Object.fromEntries(
+            fields.filter(([k]) => fd.has(k)).map(([k]) => [k, fd.get(k)]),
+          );
+        send(
+          "listings",
+          {
+            ...read(head),
+            details: read(tail),
+            photos,
+            id: l.id,
+            revision: l.revision,
+          },
+          "/listings",
+        );
+      }}
+    >
+      <h2>{l.id ? "Изменить объявление" : "Новое объявление"}</h2>
+      <Fields fields={head} register={register} />
+      <small>
+        Для места аренда умножается на число жильцов. Остальные суммы вводите за
+        весь объект. Декларация прав не является проверкой.
+      </small>
+      <Fields fields={tail} register={register} />
+      <Upload ids={photos} onChange={set} max={8} />
+      <button>Сохранить объявление</button>
+    </form>
+  );
 }
-const rub=(v:number)=>(v/100).toLocaleString('ru')+' ₽'
-export function Listing({l,me,scope,group=false}:Data){
- const [n,set]=useState(l.occupants)
- if(!l.live&&scope==='saved')return <p>{l.title} · больше недоступно</p>
- const d=l.details,c=l.costs[n-1],id=l.id
- return <>{l.photos.length?<img className="cover" src={'/api/v1/media?id='+l.photos[0]} alt={l.title}/>:<div className="cover">Без фото</div>}
- <small>{l.kind} · {d.role} · {l.live?'до '+new Date(l.expires).toLocaleDateString('ru'):l.state==='Опубликовано'?'Истекло':l.state}</small>
- <h2>{l.title}</h2><strong>{l.rent.toLocaleString('ru')} ₽ / мес. · {l.kind==='Место'?'за место':l.kind==='Комната'?'за комнату':'за квартиру'}</strong>
- <p>{l.district} {d.metro} · {d.rooms||'—'} комн. · до {l.capacity} чел.<br/>С {l.available} · от {d.months} мес.</p>
- {l.reason&&<p>{l.reason}</p>}
- {!group&&<label>Жильцов<select value={n} onChange={e=>set(+e.target.value)}>{l.costs.map((x:Data)=><option key={x.n}>{x.n}</option>)}</select></label>}
- {c?<div className="panel"><strong>{c.monthlyUnknown?'От ':''}{rub(c.monthly)} в месяц</strong><p>Доли · {c.shares.map(rub).join(' / ')}</p><p>Въезд · {c.entryUnknown?'от ':''}{rub(c.entry)}<br/>{c.initial.map(rub).join(' / ')}</p><small>Первый месяц включён. {c.entryUnknown&&'Есть неизвестные расходы. '}{c.fit}</small></div>:<strong>Недостаточно мест</strong>}
- <details><summary>Условия и фото</summary><p>{d.description}</p><p>{l.city} · {d.location} {d.area&&d.area+' м²'}</p><p>Мебель — {d.furniture}, животные — {d.pet}, курение — {d.smoke}, группа — {d.sharing}</p><p>КУ · {d.utilities} {d.utilities==='Отдельно'&&d.utility+' ₽'}<br/>Залог · {d.deposit===''||d.deposit==null?'уточнить':d.deposit+' ₽'}<br/>Комиссия · {d.fee} {d.fee==='Процент'?d.amount+'% аренды':d.fee==='Сумма'?d.amount+' ₽':''}<br/>Прочее · {d.regular} ₽ ежемесячно, {d.once} ₽ разово</p><p>{d.contact}</p>{l.photos.map((p:string)=><img key={p} alt={l.title} src={'/api/v1/media?id='+p}/>)}</details>
- {scope==='listings'?<><a className="btn" href={'/listings?id='+id}>Изменить</a><div className="row">{[...l.state==='Опубликовано'?['Продлить']:l.state==='На проверке'?[]:['На проверке'],...l.state!=='Пауза'?['Пауза']:[],...l.state!=='Архив'?['Архив']:[]].map(action=><Act key={action} path="listings/action" data={{id,action}}>{action==='На проверке'?'На модерацию':action}</Act>)}</div></>:scope==='admin'?['Опубликовано','На проверке'].includes(l.state)&&<Form path="admin/listings" title="Применить решение" extra={{id,revision:l.revision}} fields={[[ 'action','Решение',l.state==='Опубликовано'?['Снято']:['Опубликовано','Отклонено']],['reason','Основание','text']]}/>:me?<>{scope!=='saved'&&<Act path="saved/add" data={{id}}>В избранное</Act>}
- {!group&&<Act path="saved/add" data={{id,group:true}}>В список группы</Act>}
- {!l.mine&&<><Apply l={l} group={group}/><Report kind="Объявление" target={id}/></>}</>:<a href="/login">Войти для заявки</a>}</>
+const rub = (v: number) => (v / 100).toLocaleString("ru") + " ₽";
+export function Listing({ l, me, scope, group = false }: Data) {
+  const [n, set] = useState(l.occupants);
+  const team = useData(
+    me && !group && scope !== "admin" && scope !== "listings" ? "groups" : "",
+  );
+  if (!l.live && scope === "saved") return <p>{l.title} · больше недоступно</p>;
+  const d = l.details,
+    c = l.costs[n - 1],
+    id = l.id;
+  return (
+    <>
+      {l.photos.length ? (
+        <img
+          className="cover"
+          src={"/api/v1/media?id=" + l.photos[0]}
+          alt={l.title}
+        />
+      ) : (
+        <div className="cover">Без фото</div>
+      )}
+      <small>
+        {l.kind} · {d.role} ·{" "}
+        {l.live
+          ? "до " + new Date(l.expires).toLocaleDateString("ru")
+          : l.state === "Опубликовано"
+            ? "Истекло"
+            : l.state}
+      </small>
+      <h2>{l.title}</h2>
+      <strong>
+        {l.rent.toLocaleString("ru")} ₽ / мес. ·{" "}
+        {l.kind === "Место"
+          ? "за место"
+          : l.kind === "Комната"
+            ? "за комнату"
+            : "за квартиру"}
+      </strong>
+      <p>
+        {l.district} {d.metro} · {d.rooms || "—"} комн. · до {l.capacity} чел.
+        <br />С {l.available} · от {d.months} мес.
+      </p>
+      {l.reason && <p>{l.reason}</p>}
+      {!group && (
+        <label>
+          Жильцов
+          <select value={n} onChange={(e) => set(+e.target.value)}>
+            {l.costs.map((x: Data) => (
+              <option key={x.n}>{x.n}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {c ? (
+        <div className="panel">
+          <strong>
+            {c.monthlyUnknown ? "От " : ""}
+            {rub(c.monthly)} в месяц
+          </strong>
+          <p>Доли · {c.shares.map(rub).join(" / ")}</p>
+          <p>
+            Въезд · {c.entryUnknown ? "от " : ""}
+            {rub(c.entry)}
+            <br />
+            {c.initial.map(rub).join(" / ")}
+          </p>
+          <small>
+            Первый месяц включён.{" "}
+            {c.entryUnknown && "Есть неизвестные расходы. "}
+            {c.fit}
+          </small>
+        </div>
+      ) : (
+        <strong>Недостаточно мест</strong>
+      )}
+      <details>
+        <summary>Условия и фото</summary>
+        <p>{d.description}</p>
+        <p>
+          {l.city} · {d.location} {d.area && d.area + " м²"}
+        </p>
+        <p>
+          Мебель — {d.furniture}, животные — {d.pet}, курение — {d.smoke},
+          группа — {d.sharing}
+        </p>
+        <p>
+          КУ · {d.utilities} {d.utilities === "Отдельно" && d.utility + " ₽"}
+          <br />
+          Залог ·{" "}
+          {d.deposit === "" || d.deposit == null
+            ? "уточнить"
+            : d.deposit + " ₽"}
+          <br />
+          Комиссия · {d.fee}{" "}
+          {d.fee === "Процент"
+            ? d.amount + "% аренды"
+            : d.fee === "Сумма"
+              ? d.amount + " ₽"
+              : ""}
+          <br />
+          Прочее · {d.regular} ₽ ежемесячно, {d.once} ₽ разово
+        </p>
+        <p>{d.contact}</p>
+        {l.photos.map((p: string) => (
+          <img key={p} alt={l.title} src={"/api/v1/media?id=" + p} />
+        ))}
+      </details>
+      {scope === "listings" ? (
+        <>
+          <a className="btn" href={"/listings?id=" + id}>
+            Изменить
+          </a>
+          <div className="row">
+            {[
+              ...(l.state === "Опубликовано"
+                ? ["Продлить"]
+                : l.state === "На проверке"
+                  ? []
+                  : ["На проверке"]),
+              ...(l.state !== "Пауза" ? ["Пауза"] : []),
+              ...(l.state !== "Архив" ? ["Архив"] : []),
+            ].map((action) => (
+              <Act key={action} path="listings/action" data={{ id, action }}>
+                {action === "На проверке" ? "На модерацию" : action}
+              </Act>
+            ))}
+          </div>
+        </>
+      ) : scope === "admin" ? (
+        ["Опубликовано", "На проверке"].includes(l.state) && (
+          <Form
+            path="admin/listings"
+            title="Применить решение"
+            extra={{ id, revision: l.revision }}
+            fields={[
+              [
+                "action",
+                "Решение",
+                l.state === "Опубликовано"
+                  ? ["Снято"]
+                  : ["Опубликовано", "Отклонено"],
+              ],
+              ["reason", "Основание", "text"],
+            ]}
+          />
+        )
+      ) : me ? (
+        <>
+          {scope !== "saved" && (
+            <Act path="saved/add" data={{ id }}>
+              В избранное
+            </Act>
+          )}
+          {!group && team.data?.id && (
+            <Act path="saved/add" data={{ id, group: true }}>
+              В список группы
+            </Act>
+          )}
+          {!l.mine && (
+            <>
+              <Apply l={l} group={group} />
+              <Report kind="Объявление" target={id} />
+            </>
+          )}
+        </>
+      ) : (
+        <a href="/login">Войти для заявки</a>
+      )}
+    </>
+  );
 }
-const linkFields:Field[]=[['url','Внешняя ссылка','url'],['title','Название','text'],['price','Аренда, ₽','number'],['note','Условия и заметка','textarea',true]]
-export function Saved({me,group=false,leader}:Data){
- const [ids,set]=useState<string[]>([])
- return <>{ids.length>0&&<><h2>Сравнение · {ids.length} из 3</h2><Compare ids={ids} group={group}/></>}<List path={group?'saved?group=1':'saved'} poll={group} render={s=><>
- {s.listing?.live&&<label><input type="checkbox" checked={ids.includes(s.id)} disabled={ids.length===3&&!ids.includes(s.id)} onChange={e=>set(e.target.checked?[...ids,s.id]:ids.filter(k=>k!==s.id))}/> Сравнить</label>}
- {group&&<small>Добавил участник · {s.name}</small>}
- {s.lid?<Listing l={s.listing} me={me} group={group} scope="saved"/>:<><h2>{s.title} · {s.price} ₽</h2><p>{s.note}</p><a className="btn" href={s.url} target="_blank" rel="noopener noreferrer">Открыть источник ↗</a><p>Вне сервиса · со слов пользователя · {s.tracking}</p>
- {!['Отказ','Съехались'].includes(s.tracking)&&<Form path="tracking" title="Обновить вручную" extra={{id:s.id}} fields={[[ 'action','Статус',[...({'Сохранено':['Связались'],'Связались':['Просмотр запланирован'],'Просмотр запланирован':['Посмотрели'],'Посмотрели':['Съехались']} as Data)[s.tracking],'Отказ']]]}/>}
- {!group&&<><details><summary>Изменить ссылку</summary><Form path="bookmarks" extra={{id:s.id}} value={s} fields={linkFields} title="Сохранить"/></details><Act path="saved/add" data={{id:s.id,external:true,group:true}} confirmText="Скопировать ссылку с заметкой в группу?">Поделиться с группой</Act></>}</>}
- {group&&s.listing?.live&&s.listing.occupants>1&&s.listing.costs[s.listing.occupants-1]&&!s.listing.costs[s.listing.occupants-1].monthlyUnknown&&<Allocation id={s.id} me={me}/>}
- {group&&<>{s.listing?.live&&s.revision!==s.listing.revision&&<strong>Условия изменились. Проверьте голоса.</strong>}{s.votes.map((v:Data)=><p key={v.uid}>{v.name} · {v.choice} {v.note} {s.lid&&v.revision!==s.listing.revision&&'· ранее'}</p>)}<Form path="vote" extra={{id:s.id,revision:s.listing?.revision}} fields={[[ 'choice','Голос',['За','Против','Обсудить','Снять']],['note','Заметка','text',true]]} title="Голосовать"/></>}
- {(!group||leader||s.uid===me.id)&&<Act path="saved/remove" data={{id:s.id}} confirmText="Удалить из списка?">Удалить</Act>}</>}/></>
+const linkFields: Field[] = [
+  ["url", "Внешняя ссылка", "url"],
+  ["title", "Название", "text"],
+  ["price", "Аренда, ₽", "number"],
+  ["note", "Условия и заметка", "textarea", true],
+];
+export function Saved({ me, group = false, leader }: Data) {
+  const [ids, set] = useState<string[]>([]);
+  const team = useData(!group ? "groups" : "");
+  return (
+    <>
+      {ids.length > 0 && (
+        <>
+          <h2>Сравнение · {ids.length} из 3</h2>
+          <Compare ids={ids} group={group} />
+        </>
+      )}
+      <List
+        path={group ? "saved?group=1" : "saved"}
+        poll={group}
+        render={(s) => (
+          <>
+            {s.listing?.live && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={ids.includes(s.id)}
+                  disabled={ids.length === 3 && !ids.includes(s.id)}
+                  onChange={(e) =>
+                    set(
+                      e.target.checked
+                        ? [...ids, s.id]
+                        : ids.filter((k) => k !== s.id),
+                    )
+                  }
+                />{" "}
+                Сравнить
+              </label>
+            )}
+            {group && <small>Добавил участник · {s.name}</small>}
+            {s.lid ? (
+              <Listing l={s.listing} me={me} group={group} scope="saved" />
+            ) : (
+              <>
+                <h2>
+                  {s.title} · {s.price} ₽
+                </h2>
+                <p>{s.note}</p>
+                <a
+                  className="btn"
+                  href={s.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Открыть источник ↗
+                </a>
+                <p>Вне сервиса · со слов пользователя · {s.tracking}</p>
+                {!["Отказ", "Съехались"].includes(s.tracking) && (
+                  <Form
+                    path="tracking"
+                    title="Обновить вручную"
+                    extra={{ id: s.id }}
+                    fields={[
+                      [
+                        "action",
+                        "Статус",
+                        [
+                          ...(
+                            {
+                              Сохранено: ["Связались"],
+                              Связались: ["Просмотр запланирован"],
+                              "Просмотр запланирован": ["Посмотрели"],
+                              Посмотрели: ["Съехались"],
+                            } as Data
+                          )[s.tracking],
+                          "Отказ",
+                        ],
+                      ],
+                    ]}
+                  />
+                )}
+                {!group && (
+                  <>
+                    <details>
+                      <summary>Изменить ссылку</summary>
+                      <Form
+                        path="bookmarks"
+                        extra={{ id: s.id }}
+                        value={s}
+                        fields={linkFields}
+                        title="Сохранить"
+                      />
+                    </details>
+                    {team.data?.id && (
+                      <Act
+                        path="saved/add"
+                        data={{ id: s.id, external: true, group: true }}
+                        confirmText="Скопировать ссылку с заметкой в группу?"
+                      >
+                        Поделиться с группой
+                      </Act>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+            {group &&
+              s.listing?.live &&
+              s.listing.occupants > 1 &&
+              s.listing.costs[s.listing.occupants - 1] &&
+              !s.listing.costs[s.listing.occupants - 1].monthlyUnknown && (
+                <Allocation id={s.id} me={me} />
+              )}
+            {group && (
+              <>
+                {s.listing?.live && s.revision !== s.listing.revision && (
+                  <strong>Условия изменились. Проверьте голоса.</strong>
+                )}
+                {s.votes.map((v: Data) => (
+                  <p key={v.uid}>
+                    {v.name} · {v.choice} {v.note}{" "}
+                    {s.lid && v.revision !== s.listing.revision && "· ранее"}
+                  </p>
+                ))}
+                <Form
+                  path="vote"
+                  extra={{ id: s.id, revision: s.listing?.revision }}
+                  fields={[
+                    ["choice", "Голос", ["За", "Против", "Обсудить", "Снять"]],
+                    ["note", "Заметка", "text", true],
+                  ]}
+                  title="Голосовать"
+                />
+              </>
+            )}
+            {(!group || leader || s.uid === me.id) && (
+              <Act
+                path="saved/remove"
+                data={{ id: s.id }}
+                confirmText="Удалить из списка?"
+              >
+                Удалить
+              </Act>
+            )}
+          </>
+        )}
+      />
+    </>
+  );
 }
-export function Housing({path,me,params,refData}:Data){
- const edit=useData<Data[]>(path==='listings'&&params.has('id')?'my/listings?id='+params.get('id'):'')
- return <><nav><a href="/housing">Каталог</a>{me&&<><a href="/saved">Избранное и ссылки</a><a href="/listings">Мои объявления</a><a href="/listings?new=1">+ Разместить</a></>}</nav>
- {path==='listings'?params.has('new')?<Editor refData={refData}/>:params.has('id')?edit.data?.[0]?<Editor refData={refData} l={edit.data[0]}/>:edit.isPending?'Загрузка…':'Недоступно':<List path="my/listings" render={l=><Listing l={l} scope={path} me={me}/>}/>:path==='saved'?<><details><summary>Добавить внешнюю ссылку</summary><Form path="bookmarks" title="Сохранить ссылку" fields={linkFields}/></details><Saved me={me}/></>:<><h1>Жильё</h1>{me&&<Searches params={params}/>}<Filters params={params} fields={[[ 'q','Название','text'],['city','Город',refData.cities.map((c:Data)=>c.id)],['district','Район',refData.cities[0].districts],['kind','Тип',kinds],['min','Цена от','number'],['max','До','number'],['rooms','Комнат','number'],['n','Вместимость',['1','2','3']],['date','Свободно к','date'],['pet','Можно животных',yes],['smoke','Можно курить',yes],['sharing','Совместная аренда',sharing],['sort','Сортировка',['Дешевле','Дороже','Свежие']],...me?[[ 'group','Для группы',['Да']] as Field]:[]]}/><List path={'listings?'+params} render={l=><Listing l={l} me={me} group={params.has('group')}/>}/></>}</>
+export function Housing({ path, me, params, refData }: Data) {
+  const edit = useData<Data[]>(
+    path === "listings" && params.has("id")
+      ? "my/listings?id=" + params.get("id")
+      : "",
+  );
+  return (
+    <>
+      <nav>
+        <a href="/housing">Каталог</a>
+        {me && (
+          <>
+            <a href="/saved">Избранное и ссылки</a>
+            <a href="/listings">Мои объявления</a>
+            <a href="/listings?new=1">+ Разместить</a>
+          </>
+        )}
+      </nav>
+      {path === "listings" ? (
+        params.has("new") ? (
+          <Editor refData={refData} />
+        ) : params.has("id") ? (
+          edit.data?.[0] ? (
+            <Editor refData={refData} l={edit.data[0]} />
+          ) : edit.isPending ? (
+            "Загрузка…"
+          ) : (
+            "Недоступно"
+          )
+        ) : (
+          <List
+            path="my/listings"
+            render={(l) => <Listing l={l} scope={path} me={me} />}
+          />
+        )
+      ) : path === "saved" ? (
+        <>
+          <details>
+            <summary>Добавить внешнюю ссылку</summary>
+            <Form
+              path="bookmarks"
+              title="Сохранить ссылку"
+              fields={linkFields}
+            />
+          </details>
+          <Saved me={me} />
+        </>
+      ) : (
+        <>
+          <h1>Жильё</h1>
+          {me && <Searches params={params} />}
+          <Filters
+            params={params}
+            fields={[
+              ["q", "Название", "text"],
+              ["city", "Город", refData.cities.map((c: Data) => c.id)],
+              ["district", "Район", refData.cities[0].districts],
+              ["kind", "Тип", kinds],
+              ["min", "Цена от", "number"],
+              ["max", "До", "number"],
+              ["rooms", "Комнат", "number"],
+              ["n", "Вместимость", ["1", "2", "3"]],
+              ["date", "Свободно к", "date"],
+              ["pet", "Можно животных", yes],
+              ["smoke", "Можно курить", yes],
+              ["sharing", "Совместная аренда", sharing],
+              ["sort", "Сортировка", ["Дешевле", "Дороже", "Свежие"]],
+              ...(me ? [["group", "Для группы", ["Да"]] as Field] : []),
+            ]}
+          />
+          <List
+            path={"listings?" + params}
+            render={(l) => (
+              <Listing l={l} me={me} group={params.has("group")} />
+            )}
+          />
+        </>
+      )}
+    </>
+  );
 }
-function Compare({ids,group}:{ids:string[],group:boolean}){
- const result=useData<Data[]>('compare?ids='+ids.join(',')+(group?'&group=1':''),group)
- if(!result.data)return <p>{result.error?.message||'Загрузка…'}</p>
- return <section className="cards">{result.data.map(x=>{
- const c=x.costs[x.occupants-1]
- return <article key={x.id}><h3>{x.title}</h3><span>{x.district} · с {x.available} · до {x.capacity} чел.</span>
- {c?<><strong>Месяц · {c.monthlyUnknown?'от ':''}{rub(c.monthly)}</strong><span>Въезд · {c.entryUnknown?'от ':''}{rub(c.entry)}</span><p>{c.shares.map(rub).join(' / ')} · {c.fit}</p>{c.entryUnknown&&<strong>Уточните расходы</strong>}</>:'Недостаточно мест'}
- {x.votes.map((v:Data)=><span key={v.name+v.choice}>{v.name} · {v.choice} {v.revision!==x.revision?'до изменений':''}</span>)}
- {x.request&&<span>{x.request.state} · подтверждений {x.request.approvals}</span>}</article>
- })}</section>
+function Compare({ ids, group }: { ids: string[]; group: boolean }) {
+  const result = useData<Data[]>(
+    "compare?ids=" + ids.join(",") + (group ? "&group=1" : ""),
+    group,
+  );
+  if (!result.data) return <p>{result.error?.message || "Загрузка…"}</p>;
+  return (
+    <section className="cards">
+      {result.data.map((x) => {
+        const c = x.costs[x.occupants - 1];
+        return (
+          <article key={x.id}>
+            <h3>{x.title}</h3>
+            <span>
+              {x.district} · с {x.available} · до {x.capacity} чел.
+            </span>
+            {c ? (
+              <>
+                <strong>
+                  Месяц · {c.monthlyUnknown ? "от " : ""}
+                  {rub(c.monthly)}
+                </strong>
+                <span>
+                  Въезд · {c.entryUnknown ? "от " : ""}
+                  {rub(c.entry)}
+                </span>
+                <p>
+                  {c.shares.map(rub).join(" / ")} · {c.fit}
+                </p>
+                {c.entryUnknown && <strong>Уточните расходы</strong>}
+              </>
+            ) : (
+              "Недостаточно мест"
+            )}
+            {x.votes.map((v: Data) => (
+              <span key={v.name + v.choice}>
+                {v.name} · {v.choice}{" "}
+                {v.revision !== x.revision ? "до изменений" : ""}
+              </span>
+            ))}
+            {x.request && (
+              <span>
+                {x.request.state} · подтверждений {x.request.approvals}
+              </span>
+            )}
+          </article>
+        );
+      })}
+    </section>
+  );
 }
-function Searches({params}:{params:URLSearchParams}){
- return <details><summary>Сохранённые поиски</summary><div className="stack">
- {!params.has('group')&&!params.has('id')&&<Form fields={[[ 'name','Название текущего поиска','text']]} path="searches" extra={{filters:Object.fromEntries(params)}} title="Сохранить поиск"/>}
- <List path="searches" render={s=><><a href={'/housing?'+new URLSearchParams(s.filters)}>{s.name} →</a><Act path="searches/remove" data={{id:s.id}}>Удалить поиск</Act></>}/>
- </div></details>
+function Searches({ params }: { params: URLSearchParams }) {
+  return (
+    <details>
+      <summary>Сохранённые поиски</summary>
+      <div className="stack">
+        {!params.has("group") && !params.has("id") && (
+          <Form
+            fields={[["name", "Название текущего поиска", "text"]]}
+            path="searches"
+            extra={{ filters: Object.fromEntries(params) }}
+            title="Сохранить поиск"
+          />
+        )}
+        <List
+          path="searches"
+          render={(s) => (
+            <>
+              <a href={"/housing?" + new URLSearchParams(s.filters)}>
+                {s.name} →
+              </a>
+              <Act path="searches/remove" data={{ id: s.id }}>
+                Удалить поиск
+              </Act>
+            </>
+          )}
+        />
+      </div>
+    </details>
+  );
 }

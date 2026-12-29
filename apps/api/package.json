@@ -1,1 +1,4 @@
-{"name":"@roommate/api","private":true}
+{
+  "name": "@roommate/api",
+  "private": true
+}

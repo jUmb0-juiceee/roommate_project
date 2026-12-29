@@ -1,28 +1,153 @@
-import {Form,Data,Act,List} from './ui'
-import {Block} from './people'
-export function Apply({l,group}:Data){
- return <details><summary>Подать заявку</summary><Form path="applications" extra={{id:l.id,revision:l.revision,group}} title={group?'На согласование группы':'Отправить заявку'} next="/applications" fields={[[ 'date','Желаемый въезд','date'],['intro','Кто будет жить','text'],['body','Сообщение','textarea'],['slots','Удобное время просмотра','text']]}/></details>
+import { Form, Data, Act, List } from "./ui";
+import { Block } from "./people";
+export function Apply({ l, group }: Data) {
+  return (
+    <details>
+      <summary>Подать заявку</summary>
+      <Form
+        path="applications"
+        extra={{ id: l.id, revision: l.revision, group }}
+        title={group ? "На согласование группы" : "Отправить заявку"}
+        next="/applications"
+        fields={[
+          ["date", "Желаемый въезд", "date"],
+          ["intro", "Кто будет жить", "text"],
+          ["body", "Сообщение", "textarea"],
+          ["slots", "Удобное время просмотра", "text"],
+        ]}
+      />
+    </details>
+  );
 }
 
-import {useAction,flash} from './ui'
-export function Journey({params,me}:Data){
- const send=useAction()
- return <><h1>Заявки и просмотры</h1><nav><a href="/applications">Все</a><a href="/applications?scope=in">Входящие</a><a href="/applications?scope=out">Исходящие</a><a href="/saved">Внешние ссылки</a></nav>
- <List path={'applications?'+params} poll render={r=><>
- <small>{r.owner===me.id?'Входящая':'Исходящая'} · {r.count} чел.</small><h2>{r.title}</h2><strong>{r.state}</strong>
- {!r.live&&!r.done&&<p>Объект недоступен. Дождитесь продления или отзовите заявку.</p>}
- <p>{r.details.intro} · заезд {r.details.date}<br/>Расчёт {r.details.unknown?'от ':''}{r.details.monthly/100} ₽/мес.</p>
- <p>{r.details.body}</p><small>Удобное время · {r.details.slots}</small>
- {r.slot&&<strong>{new Date(r.slot).toLocaleString('ru')} · местное время</strong>}
- {r.state==='Просмотр подтверждён'&&<><a className="btn alt" download href={'/api/v1/calendar?id='+r.id}>В календарь .ics</a><details><summary>Чек-лист просмотра</summary>{['Уточнить полномочия автора','Сверить расходы и возврат залога','Осмотреть комнаты и технику','Обсудить соседей, гостей и тишину'].map(x=><label key={x}><input type="checkbox"/> {x}</label>)}<small>Отметки действуют до закрытия страницы.</small></details></>}
- {r.approved>0&&<p>Подтверждений · {r.approved}</p>}
- {r.cid&&<a href={'/messages?id='+r.cid}>Чат заявки →</a>}
- {r.actions.map((action:string)=>{
- const data={id:r.id,version:r.version,action}
- if(action==='Предложить время')return <form key={action} onSubmit={e=>{e.preventDefault();const slot=new Date(String(new FormData(e.currentTarget).get('slot')));if(!(slot.getTime()>Date.now()))return flash('Выберите будущее время');send('applications/action',{...data,slot:slot.toISOString()})}}><label>Просмотр · {Intl.DateTimeFormat().resolvedOptions().timeZone}<input name="slot" type="datetime-local" required/></label><button>{action}</button></form>
- if(action==='Отменить')return <Form key={action} path="applications/action" fields={[[ 'reason','Причина','text']]} title={action} extra={data}/>
- return <Act key={action} path="applications/action" data={data} danger={['Отозвать','Отклонить','Без сделки'].includes(action)}>{action}</Act>
- })}
- <details><summary>История</summary>{r.events.map((e:Data)=><p key={e.id}><time>{new Date(e.created).toLocaleString('ru')}</time> {e.body}</p>)}<Block id={r.owner===me.id?r.uid:r.owner}/></details></>}/>
- </>
+import { useAction, flash } from "./ui";
+export function Journey({ params, me }: Data) {
+  const send = useAction();
+  return (
+    <>
+      <h1>Заявки и просмотры</h1>
+      <nav>
+        <a href="/applications">Все</a>
+        <a href="/applications?scope=in">Входящие</a>
+        <a href="/applications?scope=out">Исходящие</a>
+        <a href="/saved">Внешние ссылки</a>
+      </nav>
+      <List
+        path={"applications?" + params}
+        poll
+        render={(r) => (
+          <>
+            <small>
+              {r.owner === me.id ? "Входящая" : "Исходящая"} · {r.count} чел.
+            </small>
+            <h2>{r.title}</h2>
+            <strong>{r.state}</strong>
+            {!r.live && !r.done && (
+              <p>Объект недоступен. Дождитесь продления или отзовите заявку.</p>
+            )}
+            <p>
+              {r.details.intro} · заезд {r.details.date}
+              <br />
+              Расчёт {r.details.unknown ? "от " : ""}
+              {r.details.monthly / 100} ₽/мес.
+            </p>
+            <p>{r.details.body}</p>
+            <small>Удобное время · {r.details.slots}</small>
+            {r.slot && (
+              <strong>
+                {new Date(r.slot).toLocaleString("ru")} · местное время
+              </strong>
+            )}
+            {r.state === "Просмотр подтверждён" && (
+              <>
+                <a
+                  className="btn alt"
+                  download
+                  href={"/api/v1/calendar?id=" + r.id}
+                >
+                  В календарь .ics
+                </a>
+                <details>
+                  <summary>Чек-лист просмотра</summary>
+                  {[
+                    "Уточнить полномочия автора",
+                    "Сверить расходы и возврат залога",
+                    "Осмотреть комнаты и технику",
+                    "Обсудить соседей, гостей и тишину",
+                  ].map((x) => (
+                    <label key={x}>
+                      <input type="checkbox" /> {x}
+                    </label>
+                  ))}
+                  <small>Отметки действуют до закрытия страницы.</small>
+                </details>
+              </>
+            )}
+            {r.approved > 0 && <p>Подтверждений · {r.approved}</p>}
+            {r.cid && <a href={"/messages?id=" + r.cid}>Чат заявки →</a>}
+            {r.actions.map((action: string) => {
+              const data = { id: r.id, version: r.version, action };
+              if (action === "Предложить время")
+                return (
+                  <form
+                    key={action}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const slot = new Date(
+                        String(new FormData(e.currentTarget).get("slot")),
+                      );
+                      if (!(slot.getTime() > Date.now()))
+                        return flash("Выберите будущее время");
+                      send("applications/action", {
+                        ...data,
+                        slot: slot.toISOString(),
+                      });
+                    }}
+                  >
+                    <label>
+                      Просмотр ·{" "}
+                      {Intl.DateTimeFormat().resolvedOptions().timeZone}
+                      <input name="slot" type="datetime-local" required />
+                    </label>
+                    <button>{action}</button>
+                  </form>
+                );
+              if (action === "Отменить")
+                return (
+                  <Form
+                    key={action}
+                    path="applications/action"
+                    fields={[["reason", "Причина", "text"]]}
+                    title={action}
+                    extra={data}
+                  />
+                );
+              return (
+                <Act
+                  key={action}
+                  path="applications/action"
+                  data={data}
+                  danger={["Отозвать", "Отклонить", "Без сделки"].includes(
+                    action,
+                  )}
+                >
+                  {action}
+                </Act>
+              );
+            })}
+            <details>
+              <summary>История</summary>
+              {r.events.map((e: Data) => (
+                <p key={e.id}>
+                  <time>{new Date(e.created).toLocaleString("ru")}</time>{" "}
+                  {e.body}
+                </p>
+              ))}
+              <Block id={r.owner === me.id ? r.uid : r.owner} />
+            </details>
+          </>
+        )}
+      />
+    </>
+  );
 }

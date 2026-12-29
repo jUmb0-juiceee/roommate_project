@@ -1,1 +1,1 @@
-import './catalog'
+import "./catalog";
