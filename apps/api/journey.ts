@@ -5,7 +5,7 @@ import { query, check, one, sql, notify, Row } from "./db";
 import { summary, membership, roster } from "./groups";
 import { readers, allowed } from "./people";
 import { text } from "../../packages/contracts";
-import { cost } from "./cost";
+import {plans} from "./catalog";import { cost,housingConflicts } from "./cost";
 const pending = "Согласование",
   sent = "Отправлена",
   open = "Обсуждение",
@@ -31,6 +31,8 @@ async function eligibility(
     "Проверьте вместимость и свободную дату",
   );
   if (people.length > 1) {
+    const errors=housingConflicts(l,people.map(p=>p.profile))
+    check(!errors.length,errors.join(", "))
     const s = summary(people);
     check(
       !s.conflict &&
@@ -84,9 +86,9 @@ route(
     const people = gid ? await roster(gid) : [{ id: u.id }];
     check(!gid || people.length > 1, "Нужны минимум два участника");
     await eligibility(l, people, d.date, d.revision);
-    const estimate = cost(l, people.length);
+    const estimate = cost(l,people.length,gid?people.map(p=>({...p.profile,id:p.id})):[],gid?(await plans(gid)).get(l.id):undefined);
     const details = {
-      intro: d.intro,
+      split:gid?{agreed:estimate.agreed,shares:estimate.shares,extra:estimate.extra,unknown:estimate.entryUnknown}:null,intro: d.intro,
       date: d.date,
       body: d.body,
       slots: d.slots,

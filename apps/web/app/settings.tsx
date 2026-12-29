@@ -140,7 +140,7 @@ export function Allocation({ id, me }: Data) {
           onSubmit={(e) => {
             e.preventDefault();
             const shares = Object.fromEntries(
-              Array.from(new FormData(e.currentTarget)).map(([k, v]) => [
+              Array.from(new FormData(e.currentTarget)).filter(([k])=>!k.startsWith("extra")).map(([k, v]) => [
                 k,
                 Math.round(Number(v) * 100),
               ]),
@@ -149,12 +149,12 @@ export function Allocation({ id, me }: Data) {
               id,
               version: a.proposal?.version || 0,
               revision: a.revision,
-              shares,
+              shares, extras:a.extraTotal==null?undefined:Object.fromEntries(a.members.map((m:Data)=>[m.id,Math.round(Number(new FormData(e.currentTarget).get("extra"+m.id))*100)])),
             });
           }}
         >
           <p>
-            В месяц · {a.total / 100} ₽. Разовые расходы остаются поровну. Это
+            В месяц · {a.total / 100} ₽. Разовые расходы · {a.extraTotal==null?"уточнить":a.extraTotal/100+" ₽"}. Это
             внутреннее предложение.
           </p>
           {a.members.map((m: Data) => (
@@ -168,7 +168,8 @@ export function Allocation({ id, me }: Data) {
                 defaultValue={m.share / 100}
                 required
               />
-            </label>
+            {a.extraTotal!=null&&<>Разово, ₽<input type="number" step="0.01" min="0" required name={"extra"+m.id} defaultValue={m.extra/100}/></>}
+ </label>
           ))}
           <button>Предложить доли</button>
         </form>
@@ -180,7 +181,7 @@ export function Allocation({ id, me }: Data) {
           <p>
             Согласовали · {a.proposal.approvals.length} из {a.members.length}
           </p>
-          {!a.proposal.approvals.includes(me.id) && (
+          {a.proposal.approvals.includes(me.id)&&<Act path="allocation/revoke" data={{id,version:a.proposal.version}}>Отозвать согласие</Act>}{!a.proposal.approvals.includes(me.id) && (
             <Act
               path="allocation/approve"
               data={{ id, version: a.proposal.version }}

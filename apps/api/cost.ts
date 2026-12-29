@@ -1,5 +1,5 @@
 import type { Row } from "./db";
-export function cost(l: Row, n: number, profiles: Row[] = []) {
+export function cost(l: Row, n: number, profiles: Row[] = [], plan?: Row) {
   if (!Number.isInteger(n) || n < 1 || n > l.capacity || n > 3)
     throw new RangeError("Вместимость");
   const d = l.details;
@@ -21,8 +21,21 @@ export function cost(l: Row, n: number, profiles: Row[] = []) {
     d.fee === "Неизвестно";
   const split = (v: number) =>
     Array.from({ length: n }, (_, i) => Math.floor(v / n) + Number(i < v % n));
-  const shares = split(monthly),
-    initial = split(entry);
+  const agreed=!!plan && profiles.length===n && profiles.every(p=>plan.approvals.includes(p.id)) && plan.revision===l.revision
+ const shares=agreed?profiles.map(p=>Number(plan!.shares[p.id])):split(monthly)
+ const extra=agreed&&plan!.extras?profiles.map(p=>Number(plan!.extras[p.id])):split(entry-monthly)
+ const initial=shares.map((s,i)=>s+extra[i])
+ const conflicts=profiles.length>1?housingConflicts(l,profiles):[]
+ const reasons=profiles.flatMap((p,i)=>{
+ const messages:string[]=[]
+ if(shares[i]>p.budget*100)messages.push(p.name+" · превышен месячный бюджет")
+ if(p.entry!==""&&p.entry!=null&&initial[i]>p.entry*100)messages.push(p.name+" · превышен бюджет въезда")
+ return messages
+ })
+ if(monthlyUnknown)reasons.push("Неизвестны КУ")
+ if(entryUnknown)reasons.push("Уточните расходы при въезде")
+ if(profiles.some(p=>p.basis!=="Все расходы"||!p.entry))reasons.push("Не все указали полный бюджет")
+ if(profiles.length>1&&d.sharing==="Уточнить")reasons.push("Нужно согласие на совместную аренду")
   const over = profiles.some(
     (p, i) =>
       shares[i] > p.budget * 100 ||
@@ -38,13 +51,26 @@ export function cost(l: Row, n: number, profiles: Row[] = []) {
     initial,
     monthlyUnknown,
     entryUnknown,
-    fit: over
+    conflicts,reasons,extra,agreed,customPending:!!plan&&!agreed,
+    fit: conflicts.length?"Не подходит":over
       ? "Выше бюджета"
-      : entryUnknown ||
+      : reasons.length>0 || entryUnknown ||
           profiles.some((p) => p.basis !== "Все расходы" || !p.entry)
         ? "Нужно уточнить"
         : profiles.length
           ? "В пределах бюджета"
           : "",
   };
+}
+
+export function housingConflicts(l:Row,ps:Row[]){
+ const errors:string[]=[]
+ if(l.capacity<ps.length)errors.push("Недостаточно мест")
+ if(l.details.sharing==="Нет")errors.push("Совместная аренда запрещена")
+ if(ps.some(p=>p.city!==l.city||p.districtRule==="Строго"&&p.districts?.length&&!p.districts.includes(l.district)))errors.push("Район вне обязательных условий")
+ if(ps.some(p=>p.enddate<l.available||p.max<l.details.months))errors.push("Дата или срок не подходят")
+ if(ps.some(p=>!p.size?.includes(String(ps.length))))errors.push("Не согласован размер группы")
+ if(ps.some(p=>p.pet==="Да")&&l.details.pet==="Нет")errors.push("Нельзя с питомцами")
+ if(ps.some(p=>p.smoke==="Да")&&l.details.smoke==="Нет")errors.push("Курение запрещено")
+ return errors
 }

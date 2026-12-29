@@ -51,7 +51,7 @@ export function Journey({ params, me }: Data) {
               Расчёт {r.details.unknown ? "от " : ""}
               {r.details.monthly / 100} ₽/мес.
             </p>
-            <p>{r.details.body}</p>
+            {r.details.split&&<p>{r.details.split.agreed?"Согласованные доли":"Поровну"} · в месяц {r.details.split.shares.map((n:number)=>n/100).join(" / ")} ₽ · разово {r.details.split.unknown?"от ":""}{r.details.split.extra.map((n:number)=>n/100).join(" / ")} ₽</p>}<p>{r.details.body}</p>
             <small>Удобное время · {r.details.slots}</small>
             {r.slot && (
               <strong>

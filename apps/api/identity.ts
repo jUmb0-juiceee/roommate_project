@@ -147,11 +147,14 @@ route(
           JSON.stringify((data as Record<string, unknown>)[k]),
       )
     )
-      await stopRequests(
+      {
+ await query(sql`update team set limits=null,agreed='{}',recruiting='{}',revision=revision+1 where id in(select gid from member where uid=${u.id})`)
+ await query(sql`update allocation set approvals='{}',version=version+1 where sid in(select s.id from saved s join member m on s.gid=m.gid where m.uid=${u.id})`)
+ await stopRequests(
         sql`r.gid is not null and ${u.id}=any(r.participants) and r.state in ('Согласование','Отправлена','Обсуждение','Предложено время')`,
         "Условия участника изменились. Нужно повторное согласование",
       );
-    if (data.city) await area(data.city, data.districts || []);
+    }if (data.city) await area(data.city, data.districts || []);
     if (data.avatar) await assets([String(data.avatar)], u.id);
     await query(
       sql`update account set name=${data.name || u.name},profile=${JSON.stringify(data)}::jsonb,city=${data.city ?? null},state=${state},districts=${data.districts || []}::text[],budget=${data.budget ?? null}::int,startdate=${data.startdate ?? null}::date,enddate=${data.enddate ?? null}::date,avatar=${data.avatar || null},seen=now() where id=${u.id}`,

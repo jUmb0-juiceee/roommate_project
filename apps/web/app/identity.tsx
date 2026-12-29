@@ -117,7 +117,7 @@ export function Upload({
             >
               Убрать
             </button>
-            {i > 0 && (
+            {i>0&&<button type="button" onClick={()=>{const copy=[...ids];copy.splice(i,1);copy.splice(i-1,0,id);onChange(copy)}}>← Раньше</button>}{i > 0 && (
               <button
                 type="button"
                 onClick={() => onChange([id, ...ids.filter((x) => x !== id)])}

@@ -385,7 +385,7 @@ export function People({ path, params, me, refData }: Data) {
                 <h2>
                   {p.name} {p.age}
                 </h2>
-                <strong>{p.score}% совпадения</strong>
+                <strong>{p.third?"Группа ищет третьего · ":""}{p.score}% совпадения</strong>
               </div>
             </div>
             <p>

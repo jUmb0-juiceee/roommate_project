@@ -1,4 +1,4 @@
-import { Act, Data, useData } from "./ui";
+import { Form,List,Act, Data, useData } from "./ui";
 import { Agreement } from "./settings";
 import { Saved } from "./housing";
 import { Block } from "./people";
@@ -62,6 +62,10 @@ export function Groups({ me }: Data) {
       <div className="cards">
         <article>
           <Summary g={g} />
+ {g.members.length===2&&<Act path="groups/recruit" data={{open:!g.recruiting.includes(me.id)}}>{g.recruiting.includes(me.id)?"Закрыть":"Разрешить"} поиск третьего · {g.recruiting.length}/2</Act>}
+ <details><summary>Уточнить условия поиска</summary><Form path="groups/limits" extra={{revision:g.revision}} value={{max:g.budget}} fields={[[ "max","Все расходы в месяц до, ₽","number"],["district","Район из общих или любой","text",true]]} title="Предложить группе"/></details>
+ {g.limits&&<><p>До {g.limits.max} ₽ · {g.limits.district||"Все общие районы"} · одобрили {g.agreed.length}/{g.members.length}</p><Act path="groups/agree" data={{revision:g.revision,approve:!g.agreed.includes(me.id)}}>{g.agreed.includes(me.id)?"Отозвать":"Одобрить"}</Act></>}
+ <details><summary>История договорённостей</summary><List path="decisions" render={x=><p>Версия {x.version} · {x.approvals} подтверждений<br/>{x.body}</p>}/></details>
           <a className="btn" href={"/messages?id=" + g.id}>
             Общий чат
           </a>

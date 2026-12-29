@@ -3,7 +3,7 @@ import { route, byId, id, page, empty } from "./routes";
 import { query, check, first, one, sql, notify, Row } from "./db";
 import { match } from "./matching";
 import { money, text } from "../../packages/contracts";
-import { stopForBlock } from "./groups";
+import { recruiting,fitsThird,stopForBlock } from "./groups";
 export async function active(uid: string) {
   return (
     await one(
@@ -37,6 +37,7 @@ const filters = z.strictObject({
 route("GET people", filters, async (f, u) => {
   const a = await active(u.id),
     limit = 20 * (f.page + 1);
+  const team=await recruiting(u.id)
   let rows: Row[] = [],
     after = "";
   for (;;) {
@@ -48,17 +49,23 @@ route("GET people", filters, async (f, u) => {
  and a.budget between ${f.min || 0} and ${f.max ?? 10000000}
  and not exists(select from barriers where src=${u.id} and dst=a.id)
  and not exists(select from chat where not closed and chat.a=least(${u.id},a.id) and chat.b=greatest(${u.id},a.id))
- and not exists(select from member where uid=a.id)
+ and (not exists(select from member where uid=a.id) ${!team&&f.scope==='in'?sql`or exists(select from team t where t.leader=a.id and cardinality(t.recruiting)=2)`:sql``})
+ ${team?sql`and not exists(select from barriers where src=any(${team.map(p=>p.id)}::text[]) and dst=a.id)`:sql``}
  ${f.id ? sql`and a.id=${f.id}` : sql``}
  ${f.scope === "in" ? sql`and exists(select from interest where src=a.id and dst=${u.id} and kind='like') and i.kind is null` : f.scope === "all" ? sql`and i.kind is null` : sql`and i.kind=${f.scope === "out" ? "like" : "skip"}`}
  ${f.city ? sql`and a.city=${f.city}` : sql``}${f.district ? sql`and (${f.district}=any(a.districts) or cardinality(a.districts)=0)` : sql``}
  ${f.from ? sql`and a.enddate>=${f.from}::date` : sql``}${f.to ? sql`and a.startdate<=${f.to}::date` : sql``}
  ${f.goal ? sql`and profile->>'goal'=${f.goal}` : sql``}${f.pet ? sql`and profile->>'pet'=${f.pet}` : sql``}${f.smoke ? sql`and profile->>'smoke'=${f.smoke}` : sql``}
- order by a.id limit 100`);
+ order by a.id limit 1500`);
     for (const item of batch) {
       const p = item.profile,
         m = match(a, p);
-      if (!m) continue;
+      if(!m||team&&!fitsThird(team,p))continue
+ if(f.scope==="in"&&!team){
+ const incoming=await first(sql`select gid from member where uid=${item.id}`)
+ if(incoming){const group=await recruiting(item.id);if(!group||!fitsThird(group,a)||await first(sql`select from barriers where src=${u.id} and dst=any(${group.map(x=>x.id)}::text[])`))continue;item.third=true}
+ }
+ if(team)m.score=Math.min(...team.map(x=>match(x.profile,p)?.score??0))
       const {
         name,
         avatar,
@@ -79,7 +86,7 @@ route("GET people", filters, async (f, u) => {
         pet,
       } = p;
       rows.push({
-        id: item.id,
+        id: item.id,third:item.third||!!team,
         seen: item.seen,
         name,
         avatar,
@@ -108,7 +115,7 @@ route("GET people", filters, async (f, u) => {
         a.id.localeCompare(b.id),
     );
     rows = rows.slice(0, limit);
-    if (batch.length < 100) break;
+    if (batch.length < 1500) break;
     after = batch.at(-1)!.id;
   }
   return rows.slice(f.page * 20).map(({ seen: _seen, ...r }) => r);
@@ -137,10 +144,14 @@ route(
       sql`select id from chat where a=${x} and b=${y} and not closed`,
     );
     if (existing) return existing;
-    check(
-      match(await active(a), await active(b)) &&
-        !(await first(sql`select from member where uid=${b}`)),
-    );
+    const pa=await active(a),pb=await active(b),team=await recruiting(a)
+ check(match(pa,pb))
+ if(team){check(fitsThird(team,pb));for(const m of team)await allowed(m.id,b)}
+ if(await first(sql`select from member where uid=${b}`)){
+ const incoming=await recruiting(b)
+ check(!team&&incoming&&fitsThird(incoming,pa)&&await first(sql`select from interest where src=${b} and dst=${a} and kind='like'`))
+ for(const m of incoming)await allowed(m.id,a)
+ }
     const prev = await first(
       sql`select kind from interest where src=${a} and dst=${b}`,
     );

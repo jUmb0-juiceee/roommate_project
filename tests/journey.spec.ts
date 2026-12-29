@@ -31,7 +31,7 @@ test("C · shortlist, approvals, visit, result and manual link", async ({
     id: item.id,
     version: 0,
     revision: 1,
-    shares: { [x]: 3200000, [y]: 2800000 },
+    extras:{[x]:0,[y]:0},shares: { [x]: 3200000, [y]: 2800000 },
   };
   expect(
     (
@@ -91,7 +91,7 @@ test("C · shortlist, approvals, visit, result and manual link", async ({
   await click(b, "Согласовать");
   await click(c, "Обсудить");
   const r = await current(c);
-  const action = { id: r.id, version: r.version, action: "Предложить время" };
+  expect(r.details.split.agreed).toBe(true);expect(r.details.split.shares).toEqual([3200000,2800000]);const action = { id: r.id, version: r.version, action: "Предложить время" };
   expect(
     (
       await post(c.request, "applications/action", {

@@ -78,7 +78,7 @@ async function changed(gid: string) {
   await query(
     sql`update agreement set version=version+1,approvals='{}' where gid=${gid}`,
   );
-  await query(sql`update team set revision=revision+1 where id=${gid}`);
+  await query(sql`update team set limits=null,agreed='{}',recruiting='{}',revision=revision+1 where id=${gid}`);
   await stopRequests(
     sql`r.gid=${gid}`,
     "Состав группы изменился. Нужна новая заявка",
@@ -139,7 +139,7 @@ async function create(uid: string) {
 route("POST groups", empty, async (_, u) => create(u.id));
 route("GET groups", empty, async (_, u) => {
   const t = await first(
-    sql`select t.id,t.leader,t.revision from team t join member on gid=t.id where uid=${u.id}`,
+    sql`select t.id,t.leader,t.revision,t.limits,t.agreed,t.recruiting from team t join member on gid=t.id where uid=${u.id}`,
   );
   if (!t)
     return {
@@ -214,3 +214,34 @@ route("POST groups/transfer", byId, async ({ id }, u) => {
     "/group",
   );
 });
+
+route("POST groups/recruit",z.strictObject({open:z.boolean()}),async(d,u)=>{
+ const t=await membership(u.id),people=await roster(t.id)
+ check(people.length===2&&(!d.open||summary(people).sizes.includes("3")),"Участники должны разрешить проживание втроём")
+ await query(sql`update team set recruiting=array_remove(recruiting,${u.id}) where id=${t.id}`)
+ if(d.open)await query(sql`update team set recruiting=array_append(recruiting,${u.id}) where id=${t.id}`)
+})
+route("POST groups/limits",z.strictObject({revision:z.number().int(),max:z.coerce.number().int().positive(),district:z.string().max(80)}),async(d,u)=>{
+ const t=await membership(u.id),s=summary(await roster(t.id))
+ check(t.revision===d.revision&&d.max<=s.budget&&(!s.districts.length||!d.district||s.districts.includes(d.district)),"Проверьте ограничения группы")
+ if(d.district)await one(sql`select id from city where id=${s.city} and ${d.district}=any(districts)`)
+ await query(sql`update team set limits=${JSON.stringify({max:d.max,district:d.district})}::jsonb,agreed=array[${u.id}]::text[],revision=revision+1 where id=${t.id}`)
+})
+route("POST groups/agree",z.strictObject({revision:z.number().int(),approve:z.boolean()}),async(d,u)=>{
+ const t=await membership(u.id)
+ check(t.revision===d.revision&&t.limits)
+ const ids=new Set<string>(t.agreed)
+ if(d.approve)ids.add(u.id);else ids.delete(u.id)
+ await query(sql`update team set agreed=${[...ids]}::text[] where id=${t.id}`)
+})
+export async function recruiting(uid:string){
+ const t=await first(sql`select t.id,t.leader,cardinality(t.recruiting) n from team t join member on gid=t.id where uid=${uid}`)
+ if(!t)return null
+ const members=await roster(t.id)
+ if(members.length===1)return null
+ check(t.leader===uid&&members.length===2&&t.n===2,"Для поиска третьего соседа нужны согласие группы и роль лидера")
+ return members
+}
+export function fitsThird(members:Row[],p:Row){
+ return !summary([...members,{profile:p}]).conflict&&members.every(m=>m.profile.size?.includes('3')&&match(m.profile,p))&&p.size?.includes('3')
+}

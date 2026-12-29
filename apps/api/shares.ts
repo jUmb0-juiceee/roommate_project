@@ -22,16 +22,16 @@ async function context(sid: string, uid: string) {
 route("GET allocation", byId, async (d, u) => {
   const { members, c, l } = await context(d.id, u.id);
   const proposal = await first(
-    sql`select version,shares,approvals from allocation where sid=${d.id} and revision=${l.revision}`,
+    sql`select version,shares,extras,approvals from allocation where sid=${d.id} and revision=${l.revision}`,
   );
   return {
     revision: l.revision,
-    total: c.monthly,
+    total: c.monthly,extraTotal:c.entryUnknown?null:c.entry-c.monthly,
     proposal,
     members: members.map((m, i) => ({
       id: m.id,
       name: m.name,
-      share: proposal?.shares[m.id] ?? c.shares[i],
+      extra:proposal?.extras?.[m.id]??c.extra[i],share: proposal?.shares[m.id] ?? c.shares[i],
       over: (proposal?.shares[m.id] ?? c.shares[i]) > m.profile.budget * 100,
     })),
   };
@@ -42,7 +42,7 @@ route(
     id,
     revision: z.number().int(),
     version: z.number().int(),
-    shares: z.record(id, z.number().int().min(0).max(10000000000)),
+    extras:z.record(id,z.number().int().min(0).max(10000000000)).optional(),shares: z.record(id, z.number().int().min(0).max(10000000000)),
   }),
   async (d, u) => {
     const { members, c, l } = await context(d.id, u.id);
@@ -52,12 +52,13 @@ route(
         members.reduce((sum, m) => sum + d.shares[m.id], 0) === c.monthly,
       "Доли должны совпасть с расходами до копейки",
     );
+    if(d.extras)check(!c.entryUnknown&&Object.keys(d.extras).length===members.length&&members.reduce((sum,m)=>sum+d.extras![m.id],0)===c.entry-c.monthly,"Проверьте сумму разовых расходов")
     const prior = await first(
       sql`select version from allocation where sid=${d.id} and revision=${l.revision}`,
     );
     check((prior?.version || 0) === d.version, "Обновите расчёт");
     await query(
-      sql`insert into allocation(sid,revision,shares) values(${d.id},${l.revision}::int,${JSON.stringify(d.shares)}::jsonb) on conflict(sid) do update set version=allocation.version+1,approvals='{}',shares=excluded.shares,revision=excluded.revision`,
+      sql`insert into allocation(sid,revision,shares,extras) values(${d.id},${l.revision}::int,${JSON.stringify(d.shares)}::jsonb,${d.extras?JSON.stringify(d.extras):null}::jsonb) on conflict(sid) do update set extras=excluded.extras, version=allocation.version+1,approvals='{}',shares=excluded.shares,revision=excluded.revision`,
     );
   },
 );
@@ -71,3 +72,8 @@ route(
     );
   },
 );
+
+route("POST allocation/revoke",z.strictObject({id,version:z.number().int()}),async(d,u)=>{
+ await context(d.id,u.id)
+ return one(sql`update allocation set approvals=array_remove(approvals,${u.id}) where sid=${d.id} and version=${d.version} and ${u.id}=any(approvals) returning version`)
+})

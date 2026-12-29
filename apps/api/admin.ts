@@ -167,7 +167,7 @@ route(
       sql`select hash from account where id=${u.id} for update`,
     );
     check(await verify(a.hash, d.password), "Неверный пароль", 403);
-    await disable(u.id, "deleted");
+    await disable(u.id, "deleted");await query(sql`delete from discussion where uid=${u.id}`);await query(sql`delete from decision where snapshot->>'uid'=${u.id}`);
     await query(
       sql`update account set name='Удалённый участник',email=${randomUUID() + "@deleted.invalid"},hash='',city=null,budget=null,startdate=null,enddate=null,districts='{}',profile='{}',avatar=null,muted='{}' where id=${u.id}`,
     );

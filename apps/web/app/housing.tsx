@@ -168,7 +168,8 @@ export function Listing({ l, me, scope, group = false }: Data) {
           <small>
             Первый месяц включён.{" "}
             {c.entryUnknown && "Есть неизвестные расходы. "}
-            {c.fit}
+            {c.fit} {c.agreed?"· согласованные доли":c.customPending?"· предложение не подтверждено, показано поровну":""}
+ {c.conflicts.concat(c.reasons).map((reason:string)=><span className="block" key={reason}>{reason}</span>)}
           </small>
         </div>
       ) : (
@@ -388,6 +389,8 @@ export function Saved({ me, group = false, leader }: Data) {
                 {s.listing?.live && s.revision !== s.listing.revision && (
                   <strong>Условия изменились. Проверьте голоса.</strong>
                 )}
+                <details><summary>Обсуждение</summary><Form path="discussion" fields={[[ "body","Комментарий","textarea"]]} extra={{id:s.id}} title="Добавить комментарий"/><List poll path={"discussion?id="+s.id} render={x=><p>{x.name} · {new Date(x.created).toLocaleString("ru")}<br/>{x.body}</p>}/></details>
+ <details><summary>История решений</summary><List path={"decisions?id="+s.id} render={x=><p>{new Date(x.created).toLocaleString("ru")} · {x.choice?x.choice+" "+x.note:"Доли "+Object.values(x.shares).map(v=>rub(Number(v))).join(" / ")+" · подтверждений "+x.approvals}</p>}/></details>
                 {s.votes.map((v: Data) => (
                   <p key={v.uid}>
                     {v.name} · {v.choice} {v.note}{" "}
@@ -528,7 +531,8 @@ function Compare({ ids, group }: { ids: string[]; group: boolean }) {
                   {rub(c.entry)}
                 </span>
                 <p>
-                  {c.shares.map(rub).join(" / ")} · {c.fit}
+                  {c.shares.map(rub).join(" / ")} · {c.fit} {c.agreed?"· согласованные доли":c.customPending?"· предложение не подтверждено, показано поровну":""}
+ {c.conflicts.concat(c.reasons).map((reason:string)=><span className="block" key={reason}>{reason}</span>)}
                 </p>
                 {c.entryUnknown && <strong>Уточните расходы</strong>}
               </>
