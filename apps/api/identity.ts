@@ -1,1 +1,59 @@
-export {}
+import {route,empty,demo,byId} from './routes'
+import {check,query,one,first,sql} from './db'
+import {profile,complete,text} from '../../packages/contracts'
+import {z} from 'zod'
+import {hash,verify} from 'argon2'
+import {randomBytes,createHash,randomUUID} from 'node:crypto'
+import sharp from 'sharp'
+import {mkdir,readFile,writeFile} from 'node:fs/promises'
+const credentials=z.strictObject({email:z.email().max(254).toLowerCase(),password:z.string().min(12).max(128)})
+const signup=credentials.extend({name:text,adult:z.literal('on'),terms:z.literal('on')})
+for(const method of ['login','register'])route('POST auth/'+method,method==='login'?credentials:signup,async(d,_,req,res)=>{
+ let uid:string
+ if('name' in d){
+ const password=await hash(d.password)
+ uid=(await one(sql`insert into account(email,name,hash) values(${d.email},${d.name},${password}) returning id`)).id
+ }else{
+ const u=await first(sql`select id,hash,status from account where email=${d.email}`)
+ const valid=u?await verify(u.hash,d.password):await hash(d.password)&&false
+ check(valid&&u.status==='active','Неверные данные или аккаунт недоступен',401)
+ uid=u.id
+ }
+ const raw=randomBytes(32).toString('hex'),token=createHash('sha256').update(raw).digest('hex')
+ await query(sql`insert into session values(${token},${uid},now()+interval '14 days')`)
+ await query(sql`update account set seen=now() where id=${uid}`)
+ res.cookie('rm',raw,{httpOnly:true,sameSite:'lax',secure:process.env.APP_ENV==='production',maxAge:1209600000,path:'/'})
+ return {id:uid}
+},'public')
+route('POST auth/logout',empty,async(_,u,req,res)=>{await query(sql`delete from session where token=${u.token}`);res.clearCookie('rm')})
+route('GET auth/me',empty,async(_,u)=>one(sql`select id,name,state,role,(select count(*)::int from notice where uid=a.id and not seen) unread,(select count(*)::int from reader r join message m on m.cid=r.cid and m.id>r.pos and m.uid<>r.uid where r.uid=a.id) messages from account a where id=${u.id}`))
+route('GET reference',empty,async()=>({cities:await query(sql`select * from city order by id limit 100`),demo,...demo&&{accounts:['anna','max','ira','owner','moderator','admin','team'],password:'Roommate!2026'}}),'public')
+route('GET profile',empty,async(_,u)=>{const a=await one(sql`select profile,name,state from account where id=${u.id}`);return {...a.profile,name:a.name,state:a.state}})
+export async function assets(ids:string[],uid:string){for(const id of ids)await one(sql`select id from asset where id=${id} and uid=${uid}`)}
+export async function area(city:string,districts:string[]){
+ await one(sql`select id from city where id=${city} and districts @> ${districts}::text[]`)
+}
+route('POST profile',z.strictObject({state:z.enum(['Черновик','Заполнена','Активна','Пауза','Скрыта']),data:profile.partial()}),async({state,data},u)=>{
+ if(state!=='Черновик')complete.parse(data)
+ if(data.city)await area(data.city,data.districts||[])
+ if(data.avatar)await assets([String(data.avatar)],u.id)
+ await query(sql`update account set name=${data.name||u.name},profile=${JSON.stringify(data)}::jsonb,city=${data.city??null},state=${state},districts=${data.districts||[]}::text[],budget=${data.budget??null}::int,startdate=${data.startdate??null}::date,enddate=${data.enddate??null}::date,avatar=${data.avatar||null},seen=now() where id=${u.id}`)
+})
+interface MediaStorage{put(id:string,data:Buffer):Promise<void>;get(id:string):Promise<Buffer>}
+const storage:MediaStorage={async put(id,data){await mkdir('media',{recursive:true});await writeFile('media/'+id,data,{flag:'wx'})},get:id=>readFile('media/'+id)}
+route('POST media/upload',z.strictObject({data:z.string().max(7100000).regex(/^data:image\/(jpeg|png|webp);base64,/)}),async({data},u)=>{
+ const id=randomUUID(),raw=Buffer.from(data.split(',')[1],'base64')
+ check(raw.length<=5242880,'До 5 МБ',413)
+ const img=sharp(raw,{limitInputPixels:20000000})
+ const meta=await img.metadata().catch(()=>null)
+ check(meta&&data.startsWith('data:image/'+meta.format+';')&&['jpeg','png','webp'].includes(meta.format),'Неверное изображение',422)
+ const buffer=await img.rotate().resize({width:1800,height:1800,fit:'inside',withoutEnlargement:true}).webp().toBuffer().catch(()=>null)
+ check(buffer,'Повреждённое изображение',422)
+ await storage.put(id,buffer)
+ await query(sql`insert into asset values(${id},${u.id})`)
+ return {id}
+})
+route('GET media',byId,async({id},u,req,res)=>{
+ await one(sql`select id from asset where id=${id} and (uid=${u.id||''} or exists(select from listing where ${id}=any(photos) and ((state='Опубликовано' and expires>now()) or ${['admin','moderator'].includes(u.role)})) or exists(select from account where avatar=${id} and state='Активна' and status='active' and ${!!u.id} and not exists(select from barriers where src=${u.id||''} and dst=account.id)))`)
+ res.type('image/webp').send(await storage.get(id))
+},'public')
