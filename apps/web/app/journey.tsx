@@ -40,7 +40,9 @@ export function Journey({ params, me }: Data) {
             <small>
               {r.owner === me.id ? "Входящая" : "Исходящая"} · {r.count} чел.
             </small>
-            <h2>{r.title}</h2>
+            <h2>
+              <a href={"/applications?id=" + r.id}>{r.title}</a>
+            </h2>
             <strong>{r.state}</strong>
             {!r.live && !r.done && (
               <p>Объект недоступен. Проверьте доступные действия ниже.</p>
@@ -51,7 +53,19 @@ export function Journey({ params, me }: Data) {
               Расчёт {r.details.unknown ? "от " : ""}
               {r.details.monthly / 100} ₽/мес.
             </p>
-            {r.details.split&&<p>{r.details.split.agreed?"Согласованные доли":"Поровну"} · в месяц {r.details.split.shares.map((n:number)=>n/100).join(" / ")} ₽ · разово {r.details.split.unknown?"от ":""}{r.details.split.extra.map((n:number)=>n/100).join(" / ")} ₽</p>}<p>{r.details.body}</p>
+            {r.details.split && (
+              <p>
+                {r.details.split.agreed ? "Согласованные доли" : "Поровну"} · в
+                месяц{" "}
+                {r.details.split.shares.map((n: number) => n / 100).join(" / ")}{" "}
+                ₽ · разово {r.details.split.unknown ? "от " : ""}
+                {r.details.split.extra
+                  .map((n: number) => n / 100)
+                  .join(" / ")}{" "}
+                ₽
+              </p>
+            )}
+            <p>{r.details.body}</p>
             <small>Удобное время · {r.details.slots}</small>
             {r.slot && (
               <strong>
@@ -74,16 +88,39 @@ export function Journey({ params, me }: Data) {
                     "Сверить расходы и возврат залога",
                     "Осмотреть комнаты и технику",
                     "Обсудить соседей, гостей и тишину",
-                  ].map((x,i) => (
+                  ].map((x, i) => (
                     <label key={x}>
-                      <input type="checkbox" checked={r.checks.includes(i)} onChange={e=>send("applications/check",{id:r.id,slot:r.slot,item:i,checked:e.target.checked})}/> {x}
+                      <input
+                        type="checkbox"
+                        checked={r.checks.includes(i)}
+                        onChange={(e) =>
+                          send("applications/check", {
+                            id: r.id,
+                            slot: r.slot,
+                            item: i,
+                            checked: e.target.checked,
+                          })
+                        }
+                      />{" "}
+                      {x}
                     </label>
                   ))}
-                  <small>Личные отметки сохраняются до переноса просмотра.</small>
+                  <small>
+                    Личные отметки сохраняются до переноса просмотра.
+                  </small>
                 </details>
               </>
             )}
-            {r.negatives>0&&<p>Сообщили об отсутствии сделки · {r.negatives}</p>}{r.state==="Просмотр подтверждён"&&Date.parse(r.slot)>Date.now()&&<small>Отметить факт просмотра можно с назначенного времени.</small>}{r.approved > 0 && <p>Подтверждений · {r.approved}</p>}
+            {r.negatives > 0 && (
+              <p>Сообщили об отсутствии сделки · {r.negatives}</p>
+            )}
+            {r.state === "Просмотр подтверждён" &&
+              Date.parse(r.slot) > Date.now() && (
+                <small>
+                  Отметить факт просмотра можно с назначенного времени.
+                </small>
+              )}
+            {r.approved > 0 && <p>Подтверждений · {r.approved}</p>}
             {r.cid && <a href={"/messages?id=" + r.cid}>Чат заявки →</a>}
             {r.actions.map((action: string) => {
               const data = { id: r.id, version: r.version, action };

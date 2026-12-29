@@ -54,7 +54,7 @@ route(
   paged,
   async (f) =>
     query(
-      sql`select id,kind,target,reason,context,state,created from report where state=${f.q || "Открыта"} order by created,id limit 20 offset ${20 * f.page}`,
+      sql`select id,kind,target,reason,context,state,created,priority,assigned from report where state=${f.q || "Открыта"} order by priority desc,created,id limit 20 offset ${20 * f.page}`,
     ),
   "staff",
 );
@@ -87,10 +87,13 @@ route(
 );
 route(
   "GET admin/users",
-  paged,
+  paged.extend({
+    role: z.string().max(20).optional(),
+    status: z.string().max(20).optional(),
+  }),
   async (f) =>
     query(
-      sql`select id,name,status,role from account where name ilike ${"%" + (f.q || "") + "%"} or id=${f.q || ""} order by id limit 20 offset ${20 * f.page}`,
+      sql`select id,name,status,role,(select count(*)::int from activity where uid=account.id and created>now()-interval '1 hour') recent from account where (name ilike ${"%" + (f.q || "") + "%"} or id=${f.q || ""}) ${f.role ? sql`and role=${f.role}` : sql``} ${f.status ? sql`and status=${f.status}` : sql``} order by id limit 20 offset ${20 * f.page}`,
     ),
   "staff",
 );
@@ -167,7 +170,9 @@ route(
       sql`select hash from account where id=${u.id} for update`,
     );
     check(await verify(a.hash, d.password), "Неверный пароль", 403);
-    await disable(u.id, "deleted");await query(sql`delete from discussion where uid=${u.id}`);await query(sql`delete from decision where snapshot->>'uid'=${u.id}`);
+    await disable(u.id, "deleted");
+    await query(sql`delete from discussion where uid=${u.id}`);
+    await query(sql`delete from decision where snapshot->>'uid'=${u.id}`);
     await query(
       sql`update account set name='Удалённый участник',email=${randomUUID() + "@deleted.invalid"},hash='',city=null,budget=null,startdate=null,enddate=null,districts='{}',profile='{}',avatar=null,muted='{}' where id=${u.id}`,
     );
@@ -198,4 +203,18 @@ route(
       sql`update report set uid=null,reason='Заявитель удалён' where uid=${u.id}`,
     );
   },
+);
+
+route(
+  "POST admin/assign",
+  z.strictObject({ id, priority: z.coerce.number().int().min(1).max(3) }),
+  async (d, u) => {
+    await one(
+      sql`update report set priority=${d.priority}::int,assigned=${u.id},state='В работе' where id=${d.id} and assigned is null and state in ('Открыта','В работе') returning id`,
+    );
+    await query(
+      sql`insert into audit(actor,target,action,reason) values(${u.id},${d.id},'Назначение жалобы',${"Приоритет " + d.priority})`,
+    );
+  },
+  "staff",
 );

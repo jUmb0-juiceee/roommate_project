@@ -38,7 +38,7 @@ test("A · wizard, persistence, filter and hard exclusion", async ({
       .click();
   }
   await p.waitForURL("**/people");
-  await p.locator("summary").first().click();
+  await p.getByText("Фильтры и сортировка").click();
   for (const k of ["min", "max"])
     await p.locator("[name=" + k + "]").fill("65432");
   await p.getByText("Применить").click();

@@ -39,6 +39,25 @@ export function Admin({ params, me }: Data) {
             Имя или ID
             <input name="q" />
           </label>
+          <label>
+            Роль
+            <select name="role">
+              <option value="">Любая</option>
+              <option>user</option>
+              <option>moderator</option>
+              <option>admin</option>
+            </select>
+          </label>
+          <label>
+            Статус
+            <select name="status">
+              <option value="">Любой</option>
+              <option>active</option>
+              <option>suspended</option>
+              <option>inactive</option>
+              <option>deleted</option>
+            </select>
+          </label>
           <button>Искать</button>
         </form>
       ) : (
@@ -59,7 +78,16 @@ export function Admin({ params, me }: Data) {
         path={
           "admin/" +
           encodeURIComponent(tab) +
-          (q ? "?" + (tab === "listings" ? "state" : "q") + "=" + q : "")
+          (tab === "users"
+            ? "?role=" +
+              encodeURIComponent(params.get("role") || "") +
+              "&status=" +
+              encodeURIComponent(params.get("status") || "") +
+              "&q=" +
+              q
+            : q
+              ? "?" + (tab === "listings" ? "state" : "q") + "=" + q
+              : "")
         }
         render={(x) =>
           tab === "feedback" ? (
@@ -87,6 +115,10 @@ export function Admin({ params, me }: Data) {
                 <>
                   <h2>{x.name}</h2>
                   {x.id} · {x.role} · {x.status}
+                  <small>
+                    {x.recent} действий за час{" "}
+                    {x.recent >= 60 ? "· повышенная активность" : ""}
+                  </small>
                 </>
               ) : (
                 <>
@@ -95,6 +127,22 @@ export function Admin({ params, me }: Data) {
                   </h2>
                   {x.target}
                   <p>{x.context}</p>
+                  <small>
+                    Приоритет {x.priority} ·{" "}
+                    {x.assigned === me.id
+                      ? "У меня"
+                      : x.assigned
+                        ? "Назначена"
+                        : "Свободна"}
+                  </small>
+                  {!x.assigned && ["Открыта", "В работе"].includes(x.state) && (
+                    <Form
+                      path="admin/assign"
+                      extra={{ id: x.id }}
+                      fields={[["priority", "Приоритет", ["1", "2", "3"]]]}
+                      title="Взять жалобу"
+                    />
+                  )}
                   <p>{x.reason}</p>
                 </>
               )}

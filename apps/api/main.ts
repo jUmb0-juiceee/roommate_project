@@ -1,5 +1,5 @@
 import "reflect-metadata";
-import {maintain} from "./maintenance";
+import { maintain } from "./maintenance";
 import { NestFactory } from "@nestjs/core";
 import {
   Controller,
@@ -32,7 +32,11 @@ if (
   !process.env.DATABASE_URL ||
   !["development", "production", "test"].includes(process.env.APP_ENV || "") ||
   (process.env.APP_ENV === "production" &&
-    (!origin.startsWith("https://") || process.env.DEMO_MODE === "true"))
+    (!origin.startsWith("https://") ||
+      /room_(demo|test|load)$/.test(
+        new URL(process.env.DATABASE_URL).pathname,
+      ) ||
+      process.env.DEMO_MODE === "true"))
 )
   throw Error("Invalid environment");
 @Controller()
@@ -98,19 +102,17 @@ class Api {
             : 500;
       if (status === 500)
         console.error(res.locals.id, e.code, e.meta?.code, e.name);
-      res
-        .status(status)
-        .json({
-          code: status,
-          message:
-            status === 400
-              ? "Проверьте поля " +
-                e.issues?.map((x: any) => x.path.join(".")).join(", ")
-              : status === 500
-                ? "Ошибка сервера"
-                : e.message,
-          requestId: res.locals.id,
-        });
+      res.status(status).json({
+        code: status,
+        message:
+          status === 400
+            ? "Проверьте поля " +
+              e.issues?.map((x: any) => x.path.join(".")).join(", ")
+            : status === 500
+              ? "Ошибка сервера"
+              : e.message,
+        requestId: res.locals.id,
+      });
     }
   }
 }
@@ -175,12 +177,26 @@ async function start() {
       const op: any = {
         tags: [p.split("/")[0]],
         summary: r.access,
+        security: r.access === "public" ? [] : [{ cookie: [] }],
+        parameters:
+          method === "POST"
+            ? [
+                {
+                  in: "header",
+                  name: "X-Roommate",
+                  required: true,
+                  schema: { type: "string", enum: ["1"] },
+                },
+              ]
+            : [],
         responses: {
           200: { description: "OK" },
           400: { description: "Validation" },
           401: { description: "Login" },
           403: { description: "Forbidden" },
           409: { description: "Conflict" },
+          404: { description: "Not found" },
+          429: { description: "Rate limited" },
         },
       };
       if (method === "POST")
@@ -198,9 +214,11 @@ async function start() {
       void collectDeleted().catch(() => console.error("Media cleanup pending")),
     300000,
   ).unref();
-  const tick=()=>void maintain().catch(()=>console.error("Maintenance pending"))
- tick();setInterval(tick,60000).unref()
- app.enableShutdownHooks();
+  const tick = () =>
+    void maintain().catch(() => console.error("Maintenance pending"));
+  tick();
+  setInterval(tick, 60000).unref();
+  app.enableShutdownHooks();
   await app.listen(
     4000,
     process.env.CONTAINER === "true" ? "0.0.0.0" : "127.0.0.1",

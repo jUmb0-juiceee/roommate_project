@@ -3,7 +3,7 @@ import { route, byId, id, page, empty } from "./routes";
 import { query, check, first, one, sql, notify, Row } from "./db";
 import { match } from "./matching";
 import { money, text } from "../../packages/contracts";
-import { recruiting,fitsThird,stopForBlock } from "./groups";
+import { recruiting, fitsThird, stopForBlock } from "./groups";
 export async function active(uid: string) {
   return (
     await one(
@@ -37,7 +37,7 @@ const filters = z.strictObject({
 route("GET people", filters, async (f, u) => {
   const a = await active(u.id),
     limit = 20 * (f.page + 1);
-  const team=await recruiting(u.id)
+  const team = await recruiting(u.id);
   let rows: Row[] = [],
     after = "";
   for (;;) {
@@ -49,8 +49,8 @@ route("GET people", filters, async (f, u) => {
  and a.budget between ${f.min || 0} and ${f.max ?? 10000000}
  and not exists(select from barriers where src=${u.id} and dst=a.id)
  and not exists(select from chat where not closed and chat.a=least(${u.id},a.id) and chat.b=greatest(${u.id},a.id))
- and (not exists(select from member where uid=a.id) ${!team&&f.scope==='in'?sql`or exists(select from team t where t.leader=a.id and cardinality(t.recruiting)=2)`:sql``})
- ${team?sql`and not exists(select from barriers where src=any(${team.map(p=>p.id)}::text[]) and dst=a.id)`:sql``}
+ and (not exists(select from member where uid=a.id) ${!team && f.scope === "in" ? sql`or exists(select from team t where t.leader=a.id and cardinality(t.recruiting)=2)` : sql``})
+ ${team ? sql`and not exists(select from barriers where src=any(${team.map((p) => p.id)}::text[]) and dst=a.id)` : sql``}
  ${f.id ? sql`and a.id=${f.id}` : sql``}
  ${f.scope === "in" ? sql`and exists(select from interest where src=a.id and dst=${u.id} and kind='like') and i.kind is null` : f.scope === "all" ? sql`and i.kind is null` : sql`and i.kind=${f.scope === "out" ? "like" : "skip"}`}
  ${f.city ? sql`and a.city=${f.city}` : sql``}${f.district ? sql`and (${f.district}=any(a.districts) or cardinality(a.districts)=0)` : sql``}
@@ -60,12 +60,26 @@ route("GET people", filters, async (f, u) => {
     for (const item of batch) {
       const p = item.profile,
         m = match(a, p);
-      if(!m||team&&!fitsThird(team,p))continue
- if(f.scope==="in"&&!team){
- const incoming=await first(sql`select gid from member where uid=${item.id}`)
- if(incoming){const group=await recruiting(item.id);if(!group||!fitsThird(group,a)||await first(sql`select from barriers where src=${u.id} and dst=any(${group.map(x=>x.id)}::text[])`))continue;item.third=true}
- }
- if(team)m.score=Math.min(...team.map(x=>match(x.profile,p)?.score??0))
+      if (!m || (team && !fitsThird(team, p))) continue;
+      if (f.scope === "in" && !team) {
+        const incoming = await first(
+          sql`select gid from member where uid=${item.id}`,
+        );
+        if (incoming) {
+          const group = await recruiting(item.id);
+          if (
+            !group ||
+            !fitsThird(group, a) ||
+            (await first(
+              sql`select from barriers where src=${u.id} and dst=any(${group.map((x) => x.id)}::text[])`,
+            ))
+          )
+            continue;
+          item.third = true;
+        }
+      }
+      if (team)
+        m.score = Math.min(...team.map((x) => match(x.profile, p)?.score ?? 0));
       const {
         name,
         avatar,
@@ -86,7 +100,8 @@ route("GET people", filters, async (f, u) => {
         pet,
       } = p;
       rows.push({
-        id: item.id,third:item.third||!!team,
+        id: item.id,
+        third: item.third || !!team,
         seen: item.seen,
         name,
         avatar,
@@ -144,14 +159,26 @@ route(
       sql`select id from chat where a=${x} and b=${y} and not closed`,
     );
     if (existing) return existing;
-    const pa=await active(a),pb=await active(b),team=await recruiting(a)
- check(match(pa,pb))
- if(team){check(fitsThird(team,pb));for(const m of team)await allowed(m.id,b)}
- if(await first(sql`select from member where uid=${b}`)){
- const incoming=await recruiting(b)
- check(!team&&incoming&&fitsThird(incoming,pa)&&await first(sql`select from interest where src=${b} and dst=${a} and kind='like'`))
- for(const m of incoming)await allowed(m.id,a)
- }
+    const pa = await active(a),
+      pb = await active(b),
+      team = await recruiting(a);
+    check(match(pa, pb));
+    if (team) {
+      check(fitsThird(team, pb));
+      for (const m of team) await allowed(m.id, b);
+    }
+    if (await first(sql`select from member where uid=${b}`)) {
+      const incoming = await recruiting(b);
+      check(
+        !team &&
+          incoming &&
+          fitsThird(incoming, pa) &&
+          (await first(
+            sql`select from interest where src=${b} and dst=${a} and kind='like'`,
+          )),
+      );
+      for (const m of incoming) await allowed(m.id, a);
+    }
     const prev = await first(
       sql`select kind from interest where src=${a} and dst=${b}`,
     );
@@ -210,7 +237,7 @@ route("POST block", byId, async ({ id }, u) => {
 const permitted = (uid: string) =>
   sql`not exists(select from reader other join barriers b on b.dst=other.uid and b.src=${uid} where other.cid=c.id)`;
 const chats = (uid: string) =>
-  sql`select c.id,kind,closed,a,b,r.pos,(select name from account where id=case when a=${uid} then b else a end) name from chat c join reader r on c.id=r.cid where r.uid=${uid} and ${permitted(uid)}`;
+  sql`select c.id,kind,closed,a,b,r.pos,r.archived,r.muted,(select name from account where id=case when a=${uid} then b else a end) name from chat c join reader r on c.id=r.cid where r.uid=${uid} and ${permitted(uid)}`;
 export async function chat(uid: string, cid: string) {
   return one(sql`${chats(uid)} and c.id=${cid}`);
 }
@@ -219,10 +246,17 @@ route("POST matches/end", byId, async ({ id }, u) => {
   check(c.a && !c.closed);
   await closePair(c.a, c.b);
 });
-route("GET conversations", z.strictObject({ page }), async (f, u) =>
-  query(
-    sql`select t.*,m.body,(select count(*)::int from message where cid=t.id and id>pos and uid<>${u.id}) unread from (${chats(u.id)}) t left join lateral(select body,created from message where cid=t.id order by id desc limit 1)m on true order by m.created desc nulls last,t.id limit 20 offset ${f.page * 20}`,
-  ),
+route(
+  "GET conversations",
+  z.strictObject({
+    page,
+    archive: z.literal("1").optional(),
+    q: z.string().trim().max(80).optional(),
+  }),
+  async (f, u) =>
+    query(
+      sql`select t.*,m.body,(select count(*)::int from message where cid=t.id and not removed and id>pos and uid<>${u.id}) unread from (${chats(u.id)}) t left join lateral(select body,created from message where cid=t.id order by id desc limit 1)m on true where t.archived=${!!f.archive} ${f.q ? sql`and exists(select from message where cid=t.id and not removed and body ilike ${"%" + f.q + "%"})` : sql``} order by m.created desc nulls last,t.id limit 20 offset ${f.page * 20}`,
+    ),
 );
 const cursor = z.coerce.number().int().nonnegative();
 route(
@@ -231,7 +265,7 @@ route(
   async (f, u) => {
     const c = await chat(u.id, f.id);
     const rows = await query(
-      sql`select m.id,m.body,m.attachment,m.uid,a.name,m.created from message m join account a on m.uid=a.id where cid=${f.id} and m.id>${f.after || 0} and m.id<${f.before || 2147483647} order by m.id ${f.after ? sql`asc` : sql`desc`} limit 40`,
+      sql`select m.id,m.body,m.attachment,m.uid,a.name,m.created,m.edited,m.removed,(select left(parent.body,160) from message parent where parent.id=m.reply and parent.cid=m.cid) quote from message m join account a on m.uid=a.id where cid=${f.id} and m.id>${f.after || 0} and m.id<${f.before || 2147483647} order by m.id ${f.after ? sql`asc` : sql`desc`} limit 40`,
     );
     return { chat: c, rows: f.after ? rows : rows.reverse() };
   },
@@ -242,20 +276,33 @@ route(
     id,
     body: z.string().trim().min(1).max(3000),
     attachment: id.optional(),
+    nonce: id.optional(),
+    reply: z.number().int().positive().optional(),
   }),
-  async ({ id, body, attachment }, u) => {
+  async ({ id, body, attachment, nonce, reply }, u) => {
     const c = await chat(u.id, id);
     check(!c.closed);
+    if (reply)
+      await one(
+        sql`select id from message where cid=${id} and id=${reply} and not removed`,
+      );
+    if (
+      nonce &&
+      (await first(
+        sql`select from message where cid=${id} and uid=${u.id} and nonce=${nonce}`,
+      ))
+    )
+      return;
     if (attachment)
       await one(
         sql`select id from asset where id=${attachment} and uid=${u.id} and purpose='chat'`,
       );
     await query(
-      sql`insert into message(cid,uid,body,attachment) values(${id},${u.id},${body},${attachment || null})`,
+      sql`insert into message(cid,uid,body,attachment,nonce,reply) values(${id},${u.id},${body},${attachment || null},${nonce ?? null},${reply ?? null}::int) on conflict(cid,uid,nonce) do nothing`,
     );
     const path = "/messages?id=" + id;
     await query(
-      sql`insert into notice(uid,body,path) select uid,'Новое сообщение',${path} from reader r where not exists(select from account where account.id=r.uid and 'Сообщения'=any(muted)) and cid=${id} and uid<>${u.id} and not exists(select from notice n where n.uid=r.uid and not seen and n.path=${path} and body='Новое сообщение')`,
+      sql`insert into notice(uid,body,path) select uid,'Новое сообщение',${path} from reader r where not r.muted and not r.archived and not exists(select from account where account.id=r.uid and 'Сообщения'=any(muted)) and cid=${id} and uid<>${u.id} and not exists(select from notice n where n.uid=r.uid and not seen and n.path=${path} and body='Новое сообщение')`,
     );
   },
 );
@@ -295,3 +342,101 @@ route("GET overview", empty, async (_, u) => {
   );
   return { ...counters, visit, offers };
 });
+
+route(
+  "POST messages/change",
+  z.strictObject({
+    id,
+    mid: z.number().int().positive(),
+    body: z.string().trim().min(1).max(3000).nullable(),
+  }),
+  async (d, u) => {
+    const c = await chat(u.id, d.id);
+    check(!c.closed || d.body === null);
+    return one(
+      sql`update message set body=${d.body ?? "Сообщение удалено"},edited=now(),removed=${d.body === null},attachment=case when ${d.body === null} then null else attachment end where cid=${d.id} and id=${d.mid} and uid=${u.id} and not removed returning id`,
+    );
+  },
+);
+route(
+  "POST conversations/options",
+  z.strictObject({
+    id,
+    archived: z.boolean().optional(),
+    muted: z.boolean().optional(),
+  }),
+  async (d, u) => {
+    await chat(u.id, d.id);
+    return one(
+      sql`update reader set archived=coalesce(${d.archived ?? null}::boolean,archived),muted=coalesce(${d.muted ?? null}::boolean,muted) where uid=${u.id} and cid=${d.id} returning cid`,
+    );
+  },
+);
+route(
+  "GET messages/find",
+  z.strictObject({ id, page, q: z.string().trim().min(1).max(80) }),
+  async (d, u) => {
+    await chat(u.id, d.id);
+    return query(
+      sql`select id,body,created from message where cid=${d.id} and not removed and body ilike ${"%" + d.q + "%"} order by id desc limit 20 offset ${20 * d.page}`,
+    );
+  },
+);
+route(
+  "POST people/searches",
+  z.strictObject({
+    name: text,
+    filters: filters.omit({ id: true, scope: true, page: true }),
+  }),
+  async (d, u) => {
+    await active(u.id);
+    return one(
+      sql`insert into search(uid,name,filters,people) values(${u.id},${d.name},${JSON.stringify(d.filters)}::jsonb,true) returning id`,
+    );
+  },
+);
+route("GET people/searches", z.strictObject({ page }), async (d, u) =>
+  query(
+    sql`select id,name,filters,enabled from search where uid=${u.id} and people order by created desc,id limit 20 offset ${d.page * 20}`,
+  ),
+);
+export async function alertCandidates(candidate: string, p: Row) {
+  let last = "";
+  while (true) {
+    const rows =
+      await query(sql`select s.id,s.uid,a.profile,s.filters from search s join account a on s.uid=a.id
+ where s.people and s.enabled and s.id>${last} and a.id<>${candidate} and a.city=${p.city} and a.state='Активна' and a.status='active' and not ('Поиски'=any(a.muted))
+ and not exists(select from member where uid in (s.uid,${candidate}))
+ and not exists(select from barriers where src=s.uid and dst=${candidate})
+ and not exists(select from interest where src=s.uid and dst=${candidate} and (until is null or until>now()))
+ and not exists(select from chat where not closed and chat.a=least(s.uid,${candidate}) and chat.b=greatest(s.uid,${candidate}))
+ and not exists(select from candidate_hit where sid=s.id and candidate=${candidate}) order by s.id limit 100`);
+    for (const r of rows) {
+      const f = r.filters;
+      if (
+        ["city", "goal", "pet", "smoke"].some((k) => f[k] && f[k] !== p[k]) ||
+        f.min > p.budget ||
+        f.max < p.budget ||
+        f.from > p.enddate ||
+        f.to < p.startdate ||
+        (f.district &&
+          p.districts.length &&
+          !p.districts.includes(f.district)) ||
+        !match(p, r.profile)
+      )
+        continue;
+      if (
+        await first(
+          sql`insert into candidate_hit values(${r.id},${candidate}) on conflict do nothing returning sid`,
+        )
+      )
+        await notify(
+          [r.uid],
+          "Новое совпадение с сохранённым поиском",
+          "/people?" + new URLSearchParams(f),
+        );
+    }
+    if (rows.length < 100) break;
+    last = rows.at(-1)!.id;
+  }
+}

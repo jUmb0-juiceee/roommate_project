@@ -7,7 +7,7 @@ test("responsive private and public pages", async ({ page }) => {
     if (m.type() === "error") issues.push(m.text());
   });
   await user(page, "Тестовый пользователь");
-  for (const width of [375, 768, 1440]) {
+  for (const width of [320, 375, 390, 768, 1024, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     for (const route of [
       "/",

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Act, List, Data, Form, Fields, api, flash, Field } from "./ui";
 import { useAction } from "./ui";
 import { Settings } from "./settings";
@@ -41,7 +41,15 @@ export function Block({ id }: { id: string }) {
     </Act>
   );
 }
-function Composer({ id }: { id: string }) {
+function Composer({ id, reply, reset }: Data) {
+  const nonce = useRef("");
+  const [preview, image] = useState("");
+  useEffect(
+    () => () => {
+      if (preview) URL.revokeObjectURL(preview);
+    },
+    [preview],
+  );
   const send = useAction();
   const [busy, set] = useState(false);
   return (
@@ -53,6 +61,7 @@ function Composer({ id }: { id: string }) {
           file = fd.get("file") as File;
         set(true);
         try {
+          nonce.current ||= crypto.randomUUID();
           let attachment;
           if (file.size) {
             if (file.size > 5242880) throw Error("Максимальный размер 5 МБ");
@@ -69,10 +78,16 @@ function Composer({ id }: { id: string }) {
             await send("messages/send", {
               id,
               body: fd.get("body"),
+              nonce: nonce.current,
+              reply: reply?.id,
               attachment,
             })
-          )
+          ) {
             form.reset();
+            image("");
+            nonce.current = "";
+            reset();
+          }
         } catch (e) {
           flash(String(e));
         } finally {
@@ -82,13 +97,26 @@ function Composer({ id }: { id: string }) {
     >
       <label>
         Сообщение
-        <textarea name="body" maxLength={3000} required />
+        <textarea
+          onChange={() => (nonce.current = "")}
+          name="body"
+          maxLength={3000}
+          required
+        />
       </label>
       <label>
-        Фото с подписью
+        Фото с подписью{" "}
+        {preview && (
+          <img src={preview} alt="Перед отправкой" className="cover" />
+        )}
         <input
           type="file"
           name="file"
+          onChange={(e) => {
+            nonce.current = "";
+            const file = e.target.files?.[0];
+            image(file ? URL.createObjectURL(file) : "");
+          }}
           accept="image/png,image/jpeg,image/webp"
         />
       </label>
@@ -97,10 +125,30 @@ function Composer({ id }: { id: string }) {
   );
 }
 function Thread({ id, me }: Data) {
+  const [reply, respond] = useState<Data>(),
+    [q, search] = useState("");
+  const send = useAction();
+  const box = useRef<HTMLDivElement>(null),
+    anchor = useRef(0),
+    last = useRef(0);
   const [rows, set] = useState<Data[]>([]),
     [c, chat] = useState<Data>(),
     [error, err] = useState(""),
     [more, older] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    if (anchor.current) {
+      el.scrollTop += el.scrollHeight - anchor.current;
+      anchor.current = 0;
+    } else if (
+      !last.current ||
+      el.scrollHeight - el.scrollTop - el.clientHeight < 240 ||
+      (rows.at(-1)?.uid === me.id && last.current !== rows.at(-1)?.id)
+    )
+      el.scrollTop = el.scrollHeight;
+    last.current = rows.at(-1)?.id || 0;
+  }, [rows, me.id]);
   useEffect(() => {
     let stop = false,
       pos = 0,
@@ -110,15 +158,23 @@ function Thread({ id, me }: Data) {
       if (!document.hidden)
         try {
           const r = await api("messages?id=" + id + "&after=" + pos);
+          if (pos && !r.rows.length)
+            r.rows = (await api("messages?id=" + id)).rows;
           if (stop) return;
           chat(r.chat);
           err("");
           delay = 3500;
           if (!pos) older(r.rows.length === 40);
           if (r.rows.length) {
-            set((prev) => [...prev, ...r.rows]);
-            pos = r.rows.at(-1).id;
-            await api("messages/read", { id, pos });
+            set((prev) =>
+              Array.from(
+                new Map([...prev, ...r.rows].map((x) => [x.id, x])).values(),
+              ),
+            );
+            if (pos !== r.rows.at(-1).id) {
+              pos = r.rows.at(-1).id;
+              await api("messages/read", { id, pos });
+            }
           }
         } catch (e) {
           err(String(e));
@@ -138,6 +194,41 @@ function Thread({ id, me }: Data) {
     <article className="narrow w-full">
       <a href="/messages">← Все диалоги</a>
       <h2>{c.name || c.kind}</h2>
+      <div className="row">
+        <Act path="conversations/options" data={{ id, muted: !c.muted }}>
+          {c.muted ? "Включить уведомления" : "Без уведомлений"}
+        </Act>
+        <Act
+          path="conversations/options"
+          next="/messages"
+          data={{ id, archived: !c.archived }}
+        >
+          {c.archived ? "Вернуть из архива" : "В архив"}
+        </Act>
+      </div>
+      <details>
+        <summary>Поиск в переписке</summary>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            search(String(new FormData(e.currentTarget).get("q")).trim());
+          }}
+        >
+          <input aria-label="Текст сообщения" name="q" required />
+          <button>Найти</button>
+        </form>
+        {q && (
+          <List
+            key={q}
+            path={"messages/find?id=" + id + "&q=" + encodeURIComponent(q)}
+            render={(x) => (
+              <p>
+                {new Date(x.created).toLocaleString("ru")} · {x.body}
+              </p>
+            )}
+          />
+        )}
+      </details>
       {more && (
         <button
           onClick={async () => {
@@ -145,6 +236,7 @@ function Thread({ id, me }: Data) {
               const r = await api(
                 "messages?id=" + id + "&before=" + rows[0].id,
               );
+              anchor.current = box.current?.scrollHeight || 0;
               set((prev) => [...r.rows, ...prev]);
               older(r.rows.length === 40);
             } catch (e) {
@@ -155,32 +247,72 @@ function Thread({ id, me }: Data) {
           Ранее
         </button>
       )}
-      <div
-        className="stack max-h-[50vh] overflow-auto"
-        ref={(el) => {
-          if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 220)
-            el.scrollTop = el.scrollHeight;
-        }}
-      >
-        {rows.map((m) => (
+      <div className="stack max-h-[50vh] overflow-auto" ref={box}>
+        {rows.map((m, i) => (
           <div
             key={m.id}
             className={
               m.uid === me.id ? "self-end bg-emerald-50 p-3 rounded-xl" : "p-3"
             }
           >
+            {(!i ||
+              new Date(rows[i - 1].created).toDateString() !==
+                new Date(m.created).toDateString()) && (
+              <h3>{new Date(m.created).toLocaleDateString("ru")}</h3>
+            )}
+            {m.quote && !m.removed && <blockquote>{m.quote}</blockquote>}
             <small>
+              {m.edited && !m.removed && "Изменено · "}
               {m.name} · {new Date(m.created).toLocaleString("ru")}
             </small>
             <p>{m.body}</p>
             {m.attachment && (
               <img alt="Вложение" src={"/api/v1/media?id=" + m.attachment} />
             )}
+            {!m.removed && !c.closed && (
+              <div className="row">
+                <button className="alt" onClick={() => respond(m)}>
+                  Ответить
+                </button>
+                {m.uid === me.id && (
+                  <>
+                    <button
+                      className="alt"
+                      onClick={() => {
+                        const body = prompt("Изменить сообщение", m.body);
+                        if (body)
+                          send("messages/change", { id, mid: m.id, body });
+                      }}
+                    >
+                      Изменить
+                    </button>
+                    <Act
+                      confirmText="Удалить сообщение?"
+                      path="messages/change"
+                      data={{ id, mid: m.id, body: null }}
+                    >
+                      Удалить
+                    </Act>
+                  </>
+                )}
+              </div>
+            )}
             {m.uid !== me.id && <Report kind="Сообщение" target={m.id} />}
           </div>
         ))}
       </div>
-      {c.closed ? "Диалог завершён" : <Composer id={id} />}
+      {c.closed ? (
+        "Диалог завершён"
+      ) : (
+        <>
+          {reply && (
+            <button className="alt" onClick={() => respond(undefined)}>
+              Ответ на «{reply.body.slice(0, 100)}» ×
+            </button>
+          )}
+          <Composer id={id} reply={reply} reset={() => respond(undefined)} />
+        </>
+      )}
       {other && (
         <div className="row">
           {!c.closed && (
@@ -312,8 +444,12 @@ export function People({ path, params, me, refData }: Data) {
     ) : (
       <>
         <h1>Сообщения</h1>
+        <nav>
+          <a href="/messages">Активные</a>
+          <a href="/messages?archive=1">Архив</a>
+        </nav>
         <List
-          path="conversations"
+          path={"conversations?" + params}
           poll
           render={(x) => (
             <a href={"/messages?id=" + x.id}>
@@ -347,6 +483,40 @@ export function People({ path, params, me, refData }: Data) {
         ))}
         <a href="/messages">Совпадения и чаты</a>
       </nav>
+      {scope === "all" && !params.has("id") && (
+        <details>
+          <summary>Мои поиски соседей</summary>
+          <Form
+            fields={[["name", "Название", "text"]]}
+            path="people/searches"
+            extra={{
+              filters: Object.fromEntries(
+                [...params.entries()].filter(([k]) => k !== "scope"),
+              ),
+            }}
+            title="Сохранить фильтры"
+          />
+          <List
+            path="people/searches"
+            render={(s) => (
+              <>
+                <a href={"/people?" + new URLSearchParams(s.filters)}>
+                  {s.name}
+                </a>
+                <Act
+                  path="searches/toggle"
+                  data={{ id: s.id, name: s.name, enabled: !s.enabled }}
+                >
+                  {s.enabled ? "Приостановить" : "Возобновить"}
+                </Act>
+                <Act path="searches/remove" data={{ id: s.id }}>
+                  Удалить
+                </Act>
+              </>
+            )}
+          />
+        </details>
+      )}
       {scope === "all" && (
         <Filters
           params={params}
@@ -385,7 +555,13 @@ export function People({ path, params, me, refData }: Data) {
                 <h2>
                   {p.name} {p.age}
                 </h2>
-                <strong>{p.third?"Группа ищет третьего · ":""}{p.score}% совпадения</strong>
+                <a href={"/people?id=" + p.id + "&scope=" + scope}>
+                  Ссылка на анкету →
+                </a>
+                <strong>
+                  {p.third ? "Группа ищет третьего · " : ""}
+                  {p.score}% совпадения
+                </strong>
               </div>
             </div>
             <p>

@@ -34,6 +34,7 @@ model account {
   audit                             audit[]
   blocked_blocked_dstToaccount      blocked[]        @relation("blocked_dstToaccount")
   blocked_blocked_srcToaccount      blocked[]        @relation("blocked_srcToaccount")
+  candidate_hit                     candidate_hit[]
   chat_chat_aToaccount              chat[]           @relation("chat_aToaccount")
   chat_chat_bToaccount              chat[]           @relation("chat_bToaccount")
   discussion                        discussion[]
@@ -43,10 +44,12 @@ model account {
   interest_interest_srcToaccount    interest[]       @relation("interest_srcToaccount")
   invite                            invite[]
   listing                           listing[]
+  listing_import                    listing_import[]
   member                            member?
   message                           message[]
   notice                            notice[]
   reader                            reader[]
+  report_report_assignedToaccount   report[]         @relation("report_assignedToaccount")
   report                            report[]
   request_request_proposerToaccount request[]        @relation("request_proposerToaccount")
   request_request_uidToaccount      request[]        @relation("request_uidToaccount")
@@ -151,7 +154,7 @@ model invite {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model listing {
-  id                      String       @id @default(dbgenerated("(gen_random_uuid())::text"))
+  id                      String          @id @default(dbgenerated("(gen_random_uuid())::text"))
   owner                   String
   city                    String
   district                String
@@ -159,16 +162,17 @@ model listing {
   kind                    String
   rent                    Int
   capacity                Int
-  available               DateTime     @db.Date
+  available               DateTime        @db.Date
   details                 Json
-  photos                  String[]     @default([])
-  state                   String?      @default("Черновик")
-  revision                Int          @default(1)
+  photos                  String[]        @default([])
+  state                   String?         @default("Черновик")
+  revision                Int             @default(1)
   reason                  String?
-  updated                 DateTime?    @default(now()) @db.Timestamptz(6)
-  expires                 DateTime?    @db.Timestamptz(6)
-  city_listing_cityTocity city         @relation("listing_cityTocity", fields: [city], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  account                 account      @relation(fields: [owner], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  updated                 DateTime?       @default(now()) @db.Timestamptz(6)
+  expires                 DateTime?       @db.Timestamptz(6)
+  city_listing_cityTocity city            @relation("listing_cityTocity", fields: [city], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  account                 account         @relation(fields: [owner], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  listing_import          listing_import?
   renewal                 renewal[]
   request                 request[]
   saved                   saved[]
@@ -177,6 +181,7 @@ model listing {
   @@index([owner], map: "authored")
   @@index([city, state, district, kind, rent, expires], map: "catalog")
   @@index([state, updated], map: "pending_moderation")
+  @@index([owner, state], map: "listing_owner_state")
 }
 
 model member {
@@ -208,6 +213,7 @@ model message {
 
   @@unique([cid, uid, nonce], map: "message_nonce")
   @@index([cid, id], map: "history")
+  @@index([uid, id], map: "message_sender")
 }
 
 model notice {
@@ -236,15 +242,18 @@ model reader {
 }
 
 model report {
-  id      String    @id @default(dbgenerated("(gen_random_uuid())::text"))
-  uid     String?
-  target  String
-  kind    String
-  reason  String
-  context String
-  state   String?   @default("Открыта")
-  created DateTime? @default(now()) @db.Timestamptz(6)
-  account account?  @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id                               String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  uid                              String?
+  target                           String
+  kind                             String
+  reason                           String
+  context                          String
+  state                            String?   @default("Открыта")
+  created                          DateTime? @default(now()) @db.Timestamptz(6)
+  assigned                         String?
+  priority                         Int       @default(1)
+  account_report_assignedToaccount account?  @relation("report_assignedToaccount", fields: [assigned], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  account                          account?  @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([uid, target, kind])
   @@index([state, created], map: "queue")
@@ -367,14 +376,16 @@ model feedback {
 }
 
 model search {
-  id         String       @id @default(dbgenerated("(gen_random_uuid())::text"))
-  uid        String
-  name       String
-  filters    Json
-  created    DateTime     @default(now()) @db.Timestamptz(6)
-  enabled    Boolean      @default(true)
-  account    account      @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  search_hit search_hit[]
+  id            String          @id @default(dbgenerated("(gen_random_uuid())::text"))
+  uid           String
+  name          String
+  filters       Json
+  created       DateTime        @default(now()) @db.Timestamptz(6)
+  enabled       Boolean         @default(true)
+  people        Boolean         @default(false)
+  candidate_hit candidate_hit[]
+  account       account         @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  search_hit    search_hit[]
 
   @@unique([uid, name])
 }
@@ -393,10 +404,12 @@ model activity {
   uid     String?
   action  String
   created DateTime @default(now()) @db.Timestamptz(6)
+  demo    Boolean  @default(false)
   account account? @relation(fields: [uid], references: [id], onUpdate: NoAction)
 
   @@index([created, action], map: "activity_time")
   @@index([uid, id], map: "activity_user")
+  @@index([uid, created], map: "activity_user_time")
 }
 
 model allocation {
@@ -462,4 +475,25 @@ model visit_check {
   account account @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@id([rid, uid, item])
+}
+
+model listing_import {
+  uid         String
+  source      String
+  lid         String   @unique
+  fingerprint String
+  attested    DateTime @default(now()) @db.Timestamptz(6)
+  listing     listing  @relation(fields: [lid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  account     account  @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([uid, source])
+}
+
+model candidate_hit {
+  sid       String
+  candidate String
+  account   account @relation(fields: [candidate], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  search    search  @relation(fields: [sid], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([sid, candidate])
 }

@@ -20,11 +20,16 @@ try {
     await page.getByRole("button", { name: "Войти", exact: true }).click();
     await page.waitForURL("**/app");
     await expect(page.getByText("Новые объявления")).toBeVisible();
+    await page.setViewportSize({
+      width: login === "anna" ? 390 : 1440,
+      height: 950,
+    });
     await page.goto(path);
     await expect(page.locator("main " + selector).first()).toBeVisible({
       timeout: 15000,
     });
     await expect(page.getByText(/Демонстрационные данные/)).toBeVisible();
+    await page.screenshot({ path: "docs/screens/v02-" + login + ".png" });
     expect(errors).toEqual([]);
     const response = await page.request.post("/api/v1/auth/logout", {
       headers: { origin: url, "x-roommate": "1" },

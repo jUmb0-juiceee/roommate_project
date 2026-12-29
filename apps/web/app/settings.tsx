@@ -107,7 +107,12 @@ export function Agreement({ me, g }: Data) {
         <small>
           Черновик для обсуждения. Не договор и не электронная подпись.
         </small>
-        <p>{a.body}</p>
+        <div className="printable">
+          <h3>Договорённости · версия {a.version}</h3>
+          <p>{a.body}</p>
+          <small>Не договор аренды</small>
+        </div>
+        {a.body && <button onClick={() => window.print()}>Распечатать</button>}
         {a.version > 0 && !a.approvals.includes(me.id) && (
           <Act path="agreement/approve" data={{ version: a.version }}>
             Одобрить версию {a.version}
@@ -119,7 +124,9 @@ export function Agreement({ me, g }: Data) {
           extra={{ version: a.version }}
           fields={[["body", "Уборка, гости, тишина, расходы", "textarea"]]}
           value={{
-            body: a.body || "Уборка — \nГости — \nТишина — \nРасходы — ",
+            body:
+              a.body ||
+              "Ответственные и график уборки — \nГости — \nТишина — \nОбщие помещения — \nПокупки — \nРасходы — ",
           }}
           title="Сохранить новую версию"
         />
@@ -140,21 +147,34 @@ export function Allocation({ id, me }: Data) {
           onSubmit={(e) => {
             e.preventDefault();
             const shares = Object.fromEntries(
-              Array.from(new FormData(e.currentTarget)).filter(([k])=>!k.startsWith("extra")).map(([k, v]) => [
-                k,
-                Math.round(Number(v) * 100),
-              ]),
+              Array.from(new FormData(e.currentTarget))
+                .filter(([k]) => !k.startsWith("extra"))
+                .map(([k, v]) => [k, Math.round(Number(v) * 100)]),
             );
             send("allocation", {
               id,
               version: a.proposal?.version || 0,
               revision: a.revision,
-              shares, extras:a.extraTotal==null?undefined:Object.fromEntries(a.members.map((m:Data)=>[m.id,Math.round(Number(new FormData(e.currentTarget).get("extra"+m.id))*100)])),
+              shares,
+              extras:
+                a.extraTotal == null
+                  ? undefined
+                  : Object.fromEntries(
+                      a.members.map((m: Data) => [
+                        m.id,
+                        Math.round(
+                          Number(
+                            new FormData(e.currentTarget).get("extra" + m.id),
+                          ) * 100,
+                        ),
+                      ]),
+                    ),
             });
           }}
         >
           <p>
-            В месяц · {a.total / 100} ₽. Разовые расходы · {a.extraTotal==null?"уточнить":a.extraTotal/100+" ₽"}. Это
+            В месяц · {a.total / 100} ₽. Разовые расходы ·{" "}
+            {a.extraTotal == null ? "уточнить" : a.extraTotal / 100 + " ₽"}. Это
             внутреннее предложение.
           </p>
           {a.members.map((m: Data) => (
@@ -168,8 +188,20 @@ export function Allocation({ id, me }: Data) {
                 defaultValue={m.share / 100}
                 required
               />
-            {a.extraTotal!=null&&<>Разово, ₽<input type="number" step="0.01" min="0" required name={"extra"+m.id} defaultValue={m.extra/100}/></>}
- </label>
+              {a.extraTotal != null && (
+                <>
+                  Разово, ₽
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    required
+                    name={"extra" + m.id}
+                    defaultValue={m.extra / 100}
+                  />
+                </>
+              )}
+            </label>
           ))}
           <button>Предложить доли</button>
         </form>
@@ -181,7 +213,15 @@ export function Allocation({ id, me }: Data) {
           <p>
             Согласовали · {a.proposal.approvals.length} из {a.members.length}
           </p>
-          {a.proposal.approvals.includes(me.id)&&<Act path="allocation/revoke" data={{id,version:a.proposal.version}}>Отозвать согласие</Act>}{!a.proposal.approvals.includes(me.id) && (
+          {a.proposal.approvals.includes(me.id) && (
+            <Act
+              path="allocation/revoke"
+              data={{ id, version: a.proposal.version }}
+            >
+              Отозвать согласие
+            </Act>
+          )}
+          {!a.proposal.approvals.includes(me.id) && (
             <Act
               path="allocation/approve"
               data={{ id, version: a.proposal.version }}
@@ -195,6 +235,7 @@ export function Allocation({ id, me }: Data) {
   );
 }
 export function Analytics({ params }: Data) {
+  const retention = useData("admin/retention").data;
   const dates = new URLSearchParams();
   for (const k of ["from", "to"])
     if (params.get(k)) dates.set(k, params.get(k));
@@ -204,6 +245,24 @@ export function Analytics({ params }: Data) {
       <summary>Активность за период</summary>
       <div className="stack">
         <small>
+          {retention && (
+            <>
+              <strong>
+                DAU {retention.daily} · WAU {retention.weekly} · MAU{" "}
+                {retention.monthly}
+              </strong>
+              <br />
+              Аккаунты с записанным действием за 1, 7 и 30 дней по сегодня. Демо
+              исключено. Возврат на полный день после регистрации, все зрелые
+              когорты.{" "}
+              {retention.days.map((x: Data) => (
+                <span key={x.d}>
+                  D{x.d} · {x.returned}/{x.eligible}{" "}
+                </span>
+              ))}
+              <br />
+            </>
+          )}
           Даты UTC включительно. Успешные действия с момента включения журнала.
           По каждому виду показаны события и число разных аккаунтов.
         </small>

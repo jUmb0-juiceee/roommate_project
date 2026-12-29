@@ -93,14 +93,24 @@ export function List({
     poll,
   );
   if (q.error) return <p role="alert">{q.error.message}</p>;
-  if (!q.data) return <p>Загрузка…</p>;
+  if (!q.data)
+    return (
+      <div role="status" className="skeleton">
+        Загрузка…
+      </div>
+    );
   return (
     <>
       <div className="cards">
         {q.data.map((x) => (
           <article key={x.id}>{render(x)}</article>
         ))}
-        {!q.data.length && <p>Здесь пока пусто</p>}
+        {!q.data.length && (
+          <p className="panel muted">
+            Здесь пока пусто. Новые записи появятся автоматически при
+            обновлении.
+          </p>
+        )}
       </div>
       <div className="row">
         {page > 0 && <button onClick={() => set(page - 1)}>Назад</button>}

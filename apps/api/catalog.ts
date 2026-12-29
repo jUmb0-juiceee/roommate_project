@@ -52,7 +52,8 @@ const listing = z.strictObject({
   photos: z.array(id).max(8),
   details,
 });
-route("POST listings", listing, async (d, u) => {
+route("POST listings", listing, saveListing);
+async function saveListing(d: z.output<typeof listing>, u: Row) {
   await assets(d.photos, u.id);
   await area(d.city, [d.district]);
   const json = JSON.stringify(d.details);
@@ -65,7 +66,7 @@ route("POST listings", listing, async (d, u) => {
   );
   await stopRequests(sql`r.lid=${d.id}`, "Изменились условия объявления");
   return r;
-});
+}
 route(
   "POST listings/action",
   z.strictObject({
@@ -100,6 +101,9 @@ const filter = z.strictObject({
   city: text.optional(),
   district: text.optional(),
   kind: kind.optional(),
+  metro: text.optional(),
+  surface: money.optional(),
+  months: count.optional(),
   min: money.optional(),
   max: money.optional(),
   rooms: count.optional(),
@@ -113,15 +117,22 @@ const filter = z.strictObject({
   group: z.literal("Да").optional(),
   state: text.optional(),
 });
-export async function plans(gid:string){
- const rows=await query(sql`select s.lid,a.revision,a.shares,a.extras,a.approvals from saved s join allocation a on a.sid=s.id join listing l on l.id=s.lid and l.revision=a.revision where s.gid=${gid}`)
- return new Map(rows.map(p=>[p.lid,p]))
+export async function plans(gid: string) {
+  const rows = await query(
+    sql`select s.lid,a.revision,a.shares,a.extras,a.approvals from saved s join allocation a on a.sid=s.id join listing l on l.id=s.lid and l.revision=a.revision where s.gid=${gid}`,
+  );
+  return new Map(rows.map((p) => [p.lid, p]));
 }
-export function card(l: Row, profiles: Row[] = [], plan?:Row) {
+export function card(l: Row, profiles: Row[] = [], plan?: Row) {
   return {
     ...l,
     costs: Array.from({ length: Math.min(3, l.capacity) }, (_, i) =>
-      cost(l, i + 1, i + 1 === profiles.length ? profiles : [],i+1===profiles.length?plan:undefined),
+      cost(
+        l,
+        i + 1,
+        i + 1 === profiles.length ? profiles : [],
+        i + 1 === profiles.length ? plan : undefined,
+      ),
     ),
     occupants: profiles.length || 1,
   };
@@ -133,27 +144,33 @@ for (const scope of ["listings", "my/listings", "admin/listings"])
     async (f, u) => {
       const own = scope === "my/listings",
         staff = scope === "admin/listings";
-      const team=f.group?await membership(u.id||""):null;const pricing=team?await plans(team.id):null;const group = team
-        ? await roster(team.id)
-        : [];
+      const team = f.group ? await membership(u.id || "") : null;
+      const pricing = team ? await plans(team.id) : null;
+      const group = team ? await roster(team.id) : [];
       const s = group.length ? summary(group) : null;
       if (s) check(!s.conflict, "Участникам нужно согласовать условия");
-      const agreed=team?.limits&&team.agreed.length===group.length?team.limits:null;const n = s ? group.length : f.n || 1;
+      const agreed =
+        team?.limits && team.agreed.length === group.length
+          ? team.limits
+          : null;
+      const n = s ? group.length : f.n || 1;
       const rows =
         await query(sql`select ${columns},l.owner=${u.id || ""} mine ${own || staff ? sql`,reason,owner` : sql``} from listing l where
  ${own ? sql`owner=${u.id}` : staff ? sql`state=${f.state || "На проверке"}` : sql`state='Опубликовано' and expires>now()`}
- ${agreed?sql`and rent*(case when kind='Место' then ${n}::int else 1 end)+(details->>'regular')::int+case when details->>'utilities'='Отдельно' then (details->>'utility')::int else 0 end <= ${agreed.max} ${agreed.district?sql`and district=${agreed.district}`:sql``}`:sql``}
+ ${agreed ? sql`and rent*(case when kind='Место' then ${n}::int else 1 end)+(details->>'regular')::int+case when details->>'utilities'='Отдельно' then (details->>'utility')::int else 0 end <= ${agreed.max} ${agreed.district ? sql`and district=${agreed.district}` : sql``}` : sql``}
+ ${f.metro ? sql`and lower(details->>'metro')=lower(${f.metro})` : sql``}${f.surface ? sql`and nullif(details->>'area','')::numeric>=${f.surface}` : sql``}${f.months ? sql`and (details->>'months')::int<=${f.months}` : sql``}
  and capacity>=${n} and rent between ${f.min || 0} and ${f.max ?? 10000000}
  ${f.id ? sql`and id=${f.id}` : sql``}${f.city ? sql`and city=${f.city}` : sql``}${f.kind ? sql`and kind=${f.kind}` : sql``}
  ${f.district ? sql`and district=${f.district}` : sql``}${f.rooms ? sql`and details->>'rooms'=${String(f.rooms)}` : sql``}
  ${f.date ? sql`and available<=${f.date}::date` : sql``}${f.q ? sql`and title ilike ${"%" + f.q + "%"}` : sql``}
  ${f.pet ? sql`and details->>'pet'=${f.pet}` : sql``}${f.smoke ? sql`and details->>'smoke'=${f.smoke}` : sql``}${f.sharing ? sql`and details->>'sharing'=${f.sharing}` : sql``}
- ${s ? sql`and city=${s.city} and available<=${s.end}::date and (details->>'months')::int<=${s.max} and details->>'sharing'<>'Нет' ${group.some(p=>p.profile.pet==="Да")?sql`and details->>'pet'='Да'`:sql``} ${group.some(p=>p.profile.smoke==="Да")?sql`and details->>'smoke'='Да'`:sql``} ${s.districts.length ? sql`and district=any(${s.districts}::text[])` : sql``}` : sql``}
+ ${s ? sql`and city=${s.city} and available<=${s.end}::date and (details->>'months')::int<=${s.max} and details->>'sharing'<>'Нет' ${group.some((p) => p.profile.pet === "Да") ? sql`and details->>'pet'='Да'` : sql``} ${group.some((p) => p.profile.smoke === "Да") ? sql`and details->>'smoke'='Да'` : sql``} ${s.districts.length ? sql`and district=any(${s.districts}::text[])` : sql``}` : sql``}
  order by ${f.sort === "Дешевле" ? sql`rent asc` : f.sort === "Дороже" ? sql`rent desc` : sql`updated desc`},id limit 20 offset ${f.page * 20}`);
       return rows.map((l) =>
         card(
           l,
-          group.map((p) => ({...p.profile,id:p.id})),pricing?.get(l.id),
+          group.map((p) => ({ ...p.profile, id: p.id })),
+          pricing?.get(l.id),
         ),
       );
     },
@@ -248,7 +265,10 @@ route(
   z.strictObject({ page, group: z.literal("1").optional() }),
   async (f, u) => {
     const gid = f.group ? (await membership(u.id)).id : null;
-    const pricing=gid?await plans(gid):null; const ps = gid ? (await roster(gid)).map((p) => ({...p.profile,id:p.id})) : [];
+    const pricing = gid ? await plans(gid) : null;
+    const ps = gid
+      ? (await roster(gid)).map((p) => ({ ...p.profile, id: p.id }))
+      : [];
     const rows = await query(
       sql`select s.id,s.uid,s.url,s.title,s.price,s.note,s.tracking,s.lid,s.revision,a.name from saved s join account a on a.id=s.uid where ${gid ? sql`s.gid=${gid}` : sql`s.uid=${u.id} and s.gid is null`} order by s.id limit 20 offset ${f.page * 20}`,
     );
@@ -258,7 +278,7 @@ route(
           sql`select ${columns},owner=${u.id} mine from listing l where id=${r.lid}`,
         );
         r.listing = l.live
-          ? card(l, ps,pricing?.get(l.id))
+          ? card(l, ps, pricing?.get(l.id))
           : { id: l.id, title: l.title, live: false };
       }
       if (gid)
@@ -344,7 +364,7 @@ route(
 );
 route("GET searches", z.strictObject({ page }), async (f, u) =>
   query(
-    sql`select id,name,filters from search where uid=${u.id} order by created desc,id limit 20 offset ${f.page * 20}`,
+    sql`select id,name,enabled,filters from search where not people and uid=${u.id} order by created desc,id limit 20 offset ${f.page * 20}`,
   ),
 );
 route("POST searches/remove", byId, async (d, u) =>
@@ -356,7 +376,10 @@ async function searchHits(lid: string) {
  select s.id,l.id from search s join account a on s.uid=a.id cross join listing l
  where l.id=${lid} and a.id<>l.owner and a.status='active'
  and not ('Поиски'=any(a.muted))
- and l.city=coalesce(filters->>'city',l.city) and l.kind=coalesce(filters->>'kind',l.kind)
+ and (not(filters?'metro') or lower(l.details->>'metro')=lower(filters->>'metro'))
+ and (not(filters?'surface') or nullif(l.details->>'area','')::numeric>=(filters->>'surface')::int)
+ and (not(filters?'months') or (l.details->>'months')::int<=(filters->>'months')::int)
+ and s.enabled and not s.people and l.city=coalesce(filters->>'city',l.city) and l.kind=coalesce(filters->>'kind',l.kind)
  and l.district=coalesce(filters->>'district',l.district)
  and l.rent between coalesce((filters->>'min')::int,0) and coalesce((filters->>'max')::int,10000000)
  and l.capacity>=coalesce((filters->>'n')::int,1) and l.available<=coalesce((filters->>'date')::date,l.available)
@@ -380,14 +403,17 @@ route(
   }),
   async (d, u) => {
     const t = d.group ? await membership(u.id) : null;
-    const pricing=t?await plans(t.id):null;const profiles = t ? (await roster(t.id)).map((p) => ({...p.profile,id:p.id})) : [];
+    const pricing = t ? await plans(t.id) : null;
+    const profiles = t
+      ? (await roster(t.id)).map((p) => ({ ...p.profile, id: p.id }))
+      : [];
     const rows = await query(
       sql`select ${columns},s.id sid from saved s join listing l on l.id=s.lid where s.id=any(${d.ids}::text[]) and ${t ? sql`s.gid=${t.id}` : sql`s.gid is null and s.uid=${u.id}`} and l.state='Опубликовано' and l.expires>now() order by l.rent,l.id limit 3`,
     );
     check(rows.length === d.ids.length, "Один из вариантов недоступен", 404);
     return Promise.all(
       rows.map(async (l) => ({
-        ...card(l, profiles,pricing?.get(l.id)),
+        ...card(l, profiles, pricing?.get(l.id)),
         votes: t
           ? await query(
               sql`select a.name,v.choice,v.revision from vote v join account a on v.uid=a.id where sid=${l.sid} limit 3`,
@@ -403,15 +429,165 @@ route(
   },
 );
 
-route("POST discussion",z.strictObject({id,body:z.string().trim().min(1).max(1500)}),async(d,u)=>{
- const s=await saved(d.id,u.id);check(s.gid)
- return one(sql`insert into discussion(sid,uid,body) values(${s.id},${u.id},${d.body}) returning id`)
-})
-route("GET discussion",z.strictObject({id,page}),async(d,u)=>{
- const s=await saved(d.id,u.id);check(s.gid)
- return query(sql`select c.id,a.name,c.body,c.created from discussion c join account a on a.id=c.uid join member m on m.uid=${u.id} and m.gid=${s.gid} where c.sid=${d.id} order by c.id desc limit 20 offset ${20*d.page}`)
-})
-route("GET decisions",z.strictObject({id:id.optional(),page}),async(d,u)=>{
- const t=await membership(u.id)
- return query(sql`select d.id,d.kind,d.created,d.snapshot->>'body' body,d.snapshot->>'choice' choice,d.snapshot->>'note' note,d.snapshot->>'version' version,jsonb_array_length(coalesce(d.snapshot->'approvals','[]')) approvals,d.snapshot->'shares' shares,d.snapshot->'extras' extras from decision d join member m on m.gid=d.gid and m.uid=${u.id} where d.gid=${t.id} and ${d.id?sql`d.sid=${d.id}`:sql`d.kind='agreement'`} order by d.id desc limit 20 offset ${20*d.page}`)
-})
+route(
+  "POST discussion",
+  z.strictObject({ id, body: z.string().trim().min(1).max(1500) }),
+  async (d, u) => {
+    const s = await saved(d.id, u.id);
+    check(s.gid);
+    return one(
+      sql`insert into discussion(sid,uid,body) values(${s.id},${u.id},${d.body}) returning id`,
+    );
+  },
+);
+route("GET discussion", z.strictObject({ id, page }), async (d, u) => {
+  const s = await saved(d.id, u.id);
+  check(s.gid);
+  return query(
+    sql`select c.id,a.name,c.body,c.created from discussion c join account a on a.id=c.uid join member m on m.uid=${u.id} and m.gid=${s.gid} where c.sid=${d.id} order by c.id desc limit 20 offset ${20 * d.page}`,
+  );
+});
+route(
+  "GET decisions",
+  z.strictObject({ id: id.optional(), page }),
+  async (d, u) => {
+    const t = await membership(u.id);
+    return query(
+      sql`select d.id,d.kind,d.created,d.snapshot->>'body' body,d.snapshot->>'choice' choice,d.snapshot->>'note' note,d.snapshot->>'version' version,jsonb_array_length(coalesce(d.snapshot->'approvals','[]')) approvals,d.snapshot->'shares' shares,d.snapshot->'extras' extras from decision d join member m on m.gid=d.gid and m.uid=${u.id} where d.gid=${t.id} and ${d.id ? sql`d.sid=${d.id}` : sql`d.kind='agreement'`} order by d.id desc limit 20 offset ${20 * d.page}`,
+    );
+  },
+);
+
+import { csvHeader } from "../../packages/contracts/import";
+import { createHash } from "node:crypto";
+route(
+  "POST listings/import",
+  z.strictObject({
+    csv: z.string().min(1).max(200000),
+    apply: z.boolean(),
+    rights: z.literal(true),
+  }),
+  async (d, u) => {
+    check(Buffer.byteLength(d.csv) <= 200000, "Файл больше 200 КБ", 413);
+    const [header, ...lines] = d.csv
+      .replace(/^\uFEFF/, "")
+      .trimEnd()
+      .split(/\r?\n/);
+    check(
+      header === csvHeader && lines.length > 0 && lines.length <= 50,
+      "Используйте шаблон и от 1 до 50 строк",
+      422,
+    );
+    const seen = new Set<string>();
+    const reports = [];
+    const cities = await query(sql`select id,districts from city limit 100`);
+    for (const [i, line] of lines.entries()) {
+      const cells = line.split(";").map((v) => v.trim());
+      const [
+        source,
+        title,
+        description,
+        city,
+        district,
+        kind,
+        rent,
+        capacity,
+        available,
+        months,
+        furniture,
+        pet,
+        smoke,
+        sharing,
+        role,
+      ] = cells;
+      const report = { line: i + 2, source, title, status: "", error: "" };
+      reports.push(report);
+      const parsed = listing.safeParse({
+        title,
+        city,
+        district,
+        kind,
+        rent,
+        capacity,
+        available,
+        photos: [],
+        details: {
+          description,
+          months,
+          furniture,
+          pet,
+          smoke,
+          sharing,
+          role,
+          rights: "on",
+          permission: "on",
+          contact: "Чат платформы",
+          utilities: "Неизвестно",
+          fee: "Неизвестно",
+          regular: 0,
+          once: 0,
+        },
+      });
+      if (
+        cells.length !== 15 ||
+        line.includes('"') ||
+        !/^[-a-zA-Z0-9_]{1,60}$/.test(source) ||
+        seen.has(source)
+      ) {
+        report.error = "Проверьте число полей, кавычки и уникальность sourceId";
+        continue;
+      }
+      seen.add(source);
+      if (!parsed.success) {
+        report.error = parsed.error.issues
+          .map((x) => x.path.join("."))
+          .join(", ");
+        continue;
+      }
+      if (
+        !cities.some((c) => c.id === city && c.districts.includes(district))
+      ) {
+        report.error = "Город или район";
+        continue;
+      }
+      const hash = createHash("sha256")
+        .update(JSON.stringify(parsed.data))
+        .digest("hex");
+      const old = await first(
+        sql`select i.lid,i.fingerprint,l.revision from listing_import i join listing l on i.lid=l.id where i.uid=${u.id} and i.source=${source} and l.owner=${u.id} for update`,
+      );
+      if (old?.fingerprint === hash) {
+        report.status = "Без изменений";
+        continue;
+      }
+      report.status = old ? "Обновление" : "Новое";
+      if (!d.apply) continue;
+      const l = await saveListing(
+        { ...parsed.data, id: old?.lid, revision: old?.revision },
+        u,
+      );
+      await query(
+        sql`update listing set state='На проверке' where id=${l.id} and owner=${u.id}`,
+      );
+      await query(
+        sql`insert into listing_import(uid,source,lid,fingerprint) values(${u.id},${source},${l.id},${hash}) on conflict(uid,source) do update set fingerprint=excluded.fingerprint,attested=now()`,
+      );
+    }
+    if (d.apply)
+      check(!reports.some((r) => r.error), "Есть ошибки. Импорт отменён", 422);
+    return { reports };
+  },
+);
+route("POST listings/copy", byId, async (d, u) =>
+  one(
+    sql`insert into listing(owner,city,district,title,kind,rent,capacity,available,details,photos) select owner,city,district,title,kind,rent,capacity,available,details,photos from listing where owner=${u.id} and id=${d.id} returning id`,
+  ),
+);
+route(
+  "POST searches/toggle",
+  z.strictObject({ id, enabled: z.boolean(), name: text }),
+  async (d, u) =>
+    one(
+      sql`update search set enabled=${d.enabled},name=${d.name} where id=${d.id} and uid=${u.id} returning id`,
+    ),
+);

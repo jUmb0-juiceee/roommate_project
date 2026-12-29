@@ -129,6 +129,7 @@ export function Listing({ l, me, scope, group = false }: Data) {
             : l.state}
       </small>
       <h2>{l.title}</h2>
+      {l.live && <a href={"/housing?id=" + l.id}>Открыть объявление →</a>}
       <strong>
         {l.rent.toLocaleString("ru")} ₽ / мес. ·{" "}
         {l.kind === "Место"
@@ -168,8 +169,17 @@ export function Listing({ l, me, scope, group = false }: Data) {
           <small>
             Первый месяц включён.{" "}
             {c.entryUnknown && "Есть неизвестные расходы. "}
-            {c.fit} {c.agreed?"· согласованные доли":c.customPending?"· предложение не подтверждено, показано поровну":""}
- {c.conflicts.concat(c.reasons).map((reason:string)=><span className="block" key={reason}>{reason}</span>)}
+            {c.fit}{" "}
+            {c.agreed
+              ? "· согласованные доли"
+              : c.customPending
+                ? "· предложение не подтверждено, показано поровну"
+                : ""}
+            {c.conflicts.concat(c.reasons).map((reason: string) => (
+              <span className="block" key={reason}>
+                {reason}
+              </span>
+            ))}
           </small>
         </div>
       ) : (
@@ -212,6 +222,9 @@ export function Listing({ l, me, scope, group = false }: Data) {
           <a className="btn" href={"/listings?id=" + id}>
             Изменить
           </a>
+          <Act path="listings/copy" data={{ id }}>
+            В копию черновика
+          </Act>
           <div className="row">
             {[
               ...(l.state === "Опубликовано"
@@ -389,8 +402,45 @@ export function Saved({ me, group = false, leader }: Data) {
                 {s.listing?.live && s.revision !== s.listing.revision && (
                   <strong>Условия изменились. Проверьте голоса.</strong>
                 )}
-                <details><summary>Обсуждение</summary><Form path="discussion" fields={[[ "body","Комментарий","textarea"]]} extra={{id:s.id}} title="Добавить комментарий"/><List poll path={"discussion?id="+s.id} render={x=><p>{x.name} · {new Date(x.created).toLocaleString("ru")}<br/>{x.body}</p>}/></details>
- <details><summary>История решений</summary><List path={"decisions?id="+s.id} render={x=><p>{new Date(x.created).toLocaleString("ru")} · {x.choice?x.choice+" "+x.note:"Доли "+Object.values(x.shares).map(v=>rub(Number(v))).join(" / ")+" · подтверждений "+x.approvals}</p>}/></details>
+                <details>
+                  <summary>Обсуждение</summary>
+                  <Form
+                    path="discussion"
+                    fields={[["body", "Комментарий", "textarea"]]}
+                    extra={{ id: s.id }}
+                    title="Добавить комментарий"
+                  />
+                  <List
+                    poll
+                    path={"discussion?id=" + s.id}
+                    render={(x) => (
+                      <p>
+                        {x.name} · {new Date(x.created).toLocaleString("ru")}
+                        <br />
+                        {x.body}
+                      </p>
+                    )}
+                  />
+                </details>
+                <details>
+                  <summary>История решений</summary>
+                  <List
+                    path={"decisions?id=" + s.id}
+                    render={(x) => (
+                      <p>
+                        {new Date(x.created).toLocaleString("ru")} ·{" "}
+                        {x.choice
+                          ? x.choice + " " + x.note
+                          : "Доли " +
+                            Object.values(x.shares)
+                              .map((v) => rub(Number(v)))
+                              .join(" / ") +
+                            " · подтверждений " +
+                            x.approvals}
+                      </p>
+                    )}
+                  />
+                </details>
                 {s.votes.map((v: Data) => (
                   <p key={v.uid}>
                     {v.name} · {v.choice} {v.note}{" "}
@@ -441,6 +491,7 @@ export function Housing({ path, me, params, refData }: Data) {
           </>
         )}
       </nav>
+      {path === "listings" && !params.size && <ImportPanel />}
       {path === "listings" ? (
         params.has("new") ? (
           <Editor refData={refData} />
@@ -483,6 +534,9 @@ export function Housing({ path, me, params, refData }: Data) {
               ["kind", "Тип", kinds],
               ["min", "Цена от", "number"],
               ["max", "До", "number"],
+              ["metro", "Метро", "text"],
+              ["surface", "Площадь от, м²", "number"],
+              ["months", "Срок до, мес.", "number"],
               ["rooms", "Комнат", "number"],
               ["n", "Вместимость", ["1", "2", "3"]],
               ["date", "Свободно к", "date"],
@@ -531,8 +585,17 @@ function Compare({ ids, group }: { ids: string[]; group: boolean }) {
                   {rub(c.entry)}
                 </span>
                 <p>
-                  {c.shares.map(rub).join(" / ")} · {c.fit} {c.agreed?"· согласованные доли":c.customPending?"· предложение не подтверждено, показано поровну":""}
- {c.conflicts.concat(c.reasons).map((reason:string)=><span className="block" key={reason}>{reason}</span>)}
+                  {c.shares.map(rub).join(" / ")} · {c.fit}{" "}
+                  {c.agreed
+                    ? "· согласованные доли"
+                    : c.customPending
+                      ? "· предложение не подтверждено, показано поровну"
+                      : ""}
+                  {c.conflicts.concat(c.reasons).map((reason: string) => (
+                    <span className="block" key={reason}>
+                      {reason}
+                    </span>
+                  ))}
                 </p>
                 {c.entryUnknown && <strong>Уточните расходы</strong>}
               </>
@@ -576,6 +639,12 @@ function Searches({ params }: { params: URLSearchParams }) {
               <a href={"/housing?" + new URLSearchParams(s.filters)}>
                 {s.name} →
               </a>
+              <Act
+                path="searches/toggle"
+                data={{ id: s.id, name: s.name, enabled: !s.enabled }}
+              >
+                {s.enabled ? "Приостановить" : "Возобновить"}
+              </Act>
               <Act path="searches/remove" data={{ id: s.id }}>
                 Удалить поиск
               </Act>
@@ -583,6 +652,93 @@ function Searches({ params }: { params: URLSearchParams }) {
           )}
         />
       </div>
+    </details>
+  );
+}
+
+import { csvTemplate } from "../../../packages/contracts/import";
+import { api, flash } from "./ui";
+function ImportPanel() {
+  const [csv, select] = useState(""),
+    [reports, set] = useState<Data[]>([]),
+    [busy, wait] = useState(false);
+  const run = async (apply: boolean) => {
+    wait(true);
+    try {
+      const r = await api("listings/import", { csv, apply, rights: true });
+      set(r.reports);
+      if (apply) location.assign("/listings");
+    } catch (e) {
+      flash(String(e));
+    } finally {
+      wait(false);
+    }
+  };
+  return (
+    <details>
+      <summary>Импорт собственных объявлений CSV</summary>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(false);
+        }}
+      >
+        <a
+          href={
+            "data:text/csv;charset=utf-8," + encodeURIComponent(csvTemplate)
+          }
+          download="roommate.csv"
+        >
+          Скачать шаблон
+        </a>
+        <small>
+          UTF-8 · разделитель ; · до 50 строк и 200 КБ. Повторный sourceId
+          заменяет условия и фото ранее загруженного объявления и останавливает
+          его заявки. Все изменения проходят модерацию.
+        </small>
+        <input
+          aria-label="CSV"
+          type="file"
+          accept=".csv"
+          required
+          disabled={busy}
+          onChange={async (e) => {
+            set([]);
+            select("");
+            const f = e.target.files?.[0];
+            if (!f) return;
+            if (f.size > 200000) return flash("До 200 КБ");
+            select(await f.text());
+          }}
+        />
+        <label>
+          <input
+            required
+            type="checkbox"
+            disabled={busy}
+            onChange={() => set([])}
+          />{" "}
+          Подтверждаю права на публикацию и разрешение на подселение
+        </label>
+        <button disabled={busy || !csv}>Проверить без записи</button>
+        {reports.map((r) => (
+          <p key={r.line}>
+            Строка {r.line} · {r.source} · {r.title} · {r.error || r.status}
+          </p>
+        ))}
+        {reports.length > 0 && reports.every((r) => !r.error) && (
+          <button
+            disabled={busy}
+            type="button"
+            onClick={() => {
+              if (confirm("Применить изменения и отправить на модерацию?"))
+                run(true);
+            }}
+          >
+            Импортировать
+          </button>
+        )}
+      </form>
     </details>
   );
 }

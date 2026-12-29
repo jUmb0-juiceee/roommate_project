@@ -66,7 +66,7 @@ route("POST auth/logout", empty, async (_, u, req, res) => {
 });
 const me = (u: Record<string, any>) =>
   one(
-    sql`select id,name,state,role,(select count(*)::int from notice where uid=a.id and not seen) unread,(select count(*)::int from reader r join message m on m.cid=r.cid and m.id>r.pos and m.uid<>r.uid where r.uid=a.id) messages from account a where id=${u.id}`,
+    sql`select id,name,state,role,(select count(*)::int from notice where uid=a.id and not seen) unread,(select count(*)::int from reader r join message m on m.cid=r.cid and m.id>r.pos and m.uid<>r.uid where r.uid=a.id and not m.removed and not archived and not exists(select from reader other join barriers b on b.dst=other.uid and b.src=a.id where other.cid=r.cid)) messages from account a where id=${u.id}`,
   );
 route("GET auth/me", empty, async (_, u) => me(u));
 route(
@@ -97,7 +97,7 @@ route("GET profile", empty, async (_, u) => {
 export async function assets(ids: string[], uid: string) {
   for (const id of ids)
     await one(
-      sql`select id from asset where id=${id} and uid=${uid} and purpose='photo'`,
+      sql`select id from asset where id=${id} and uid=${uid} and purpose='photo' for update`,
     );
 }
 export async function area(city: string, districts: string[]) {
@@ -146,19 +146,25 @@ route(
           JSON.stringify(old.profile[k]) !==
           JSON.stringify((data as Record<string, unknown>)[k]),
       )
-    )
-      {
- await query(sql`update team set limits=null,agreed='{}',recruiting='{}',revision=revision+1 where id in(select gid from member where uid=${u.id})`)
- await query(sql`update allocation set approvals='{}',version=version+1 where sid in(select s.id from saved s join member m on s.gid=m.gid where m.uid=${u.id})`)
- await stopRequests(
+    ) {
+      await query(
+        sql`update team set limits=null,agreed='{}',recruiting='{}',revision=revision+1 where id in(select gid from member where uid=${u.id})`,
+      );
+      await query(
+        sql`update allocation set approvals='{}',version=version+1 where sid in(select s.id from saved s join member m on s.gid=m.gid where m.uid=${u.id})`,
+      );
+      await stopRequests(
         sql`r.gid is not null and ${u.id}=any(r.participants) and r.state in ('Согласование','Отправлена','Обсуждение','Предложено время')`,
         "Условия участника изменились. Нужно повторное согласование",
       );
-    }if (data.city) await area(data.city, data.districts || []);
+    }
+    if (data.city) await area(data.city, data.districts || []);
     if (data.avatar) await assets([String(data.avatar)], u.id);
     await query(
       sql`update account set name=${data.name || u.name},profile=${JSON.stringify(data)}::jsonb,city=${data.city ?? null},state=${state},districts=${data.districts || []}::text[],budget=${data.budget ?? null}::int,startdate=${data.startdate ?? null}::date,enddate=${data.enddate ?? null}::date,avatar=${data.avatar || null},seen=now() where id=${u.id}`,
     );
+    if (state === "Активна")
+      await (await import("./people")).alertCandidates(u.id, data);
   },
 );
 interface MediaStorage {
@@ -235,10 +241,12 @@ route(
 );
 export async function collectDeleted() {
   const rows = await query(
-    sql`select s.id from asset s join account a on s.uid=a.id where a.status='deleted' order by s.id limit 100`,
+    sql`select s.id from asset s join account a on s.uid=a.id where (a.status='deleted' or s.created<now()-interval '24 hours') and not exists(select from account where avatar=s.id) and not exists(select from listing where s.id=any(photos)) and not exists(select from message where attachment=s.id) order by s.id limit 100`,
   );
   for (const r of rows) {
-    await storage.remove(id.parse(r.id));
-    await query(sql`delete from asset where id=${r.id}`);
+    const removed = await first(
+      sql`delete from asset where id=${r.id} and not exists(select from listing where ${r.id}=any(photos)) and not exists(select from account where avatar=${r.id}) and not exists(select from message where attachment=${r.id}) returning id`,
+    );
+    if (removed) await storage.remove(id.parse(r.id));
   }
 }

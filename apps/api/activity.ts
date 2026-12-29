@@ -40,7 +40,7 @@ route(
   async (f, u, req, res) => {
     check(!f.from || !f.to || f.from <= f.to, "Проверьте даты");
     const rows = await query(
-      sql`select action,count(*)::int events,count(distinct uid)::int users from activity where created >= ${f.from || "2000-01-01"}::date and created<${f.to || "9999-12-30"}::date+1 group by action order by count(*) desc,action limit 50`,
+      sql`select action,count(*)::int events,count(distinct uid)::int users from activity where not demo and created >= ${f.from || "2000-01-01"}::date and created<${f.to || "9999-12-30"}::date+1 group by action order by count(*) desc,action limit 50`,
     );
     if (f.csv)
       res
@@ -54,6 +54,21 @@ route(
             ].join("\r\n"),
         );
     else return rows;
+  },
+  "admin",
+);
+
+route(
+  "GET admin/retention",
+  z.strictObject({}),
+  async () => {
+    const totals = await query(
+      sql`select count(distinct uid) filter(where created>=current_date)::int daily,count(distinct uid) filter(where created>=current_date-6)::int weekly,count(distinct uid)::int monthly from activity where not demo and created>=current_date-29`,
+    );
+    const days =
+      await query(sql`with cohort as (select uid,min(created)::date joined from activity where not demo and action='Регистрация' and uid is not null group by uid)
+ select d,count(*)::int eligible,count(*) filter(where exists(select from activity a where a.uid=c.uid and a.created>=c.joined+d and a.created<c.joined+d+1))::int returned from cohort c cross join unnest(array[1,7,30]) d where c.joined+d<current_date group by d order by d`);
+    return { ...totals[0], days };
   },
   "admin",
 );

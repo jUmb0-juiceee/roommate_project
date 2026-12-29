@@ -5,9 +5,10 @@ export const db = new PrismaClient();
 const local = new AsyncLocalStorage<Prisma.TransactionClient>();
 export const sql = Prisma.sql;
 export type Row = Record<string, any>;
-export let queryCount=0;
+export let queryCount = 0;
 export function query<T = Row>(s: Prisma.Sql) {
-  queryCount++;return (local.getStore() ?? db).$queryRaw<T[]>(s);
+  queryCount++;
+  return (local.getStore() ?? db).$queryRaw<T[]>(s);
 }
 export async function first(s: Prisma.Sql) {
   return (await query(s))[0];
