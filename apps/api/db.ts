@@ -1,0 +1,21 @@
+import {PrismaClient,Prisma} from '@prisma/client'
+import {AsyncLocalStorage} from 'node:async_hooks'
+import {HttpException} from '@nestjs/common'
+export const db=new PrismaClient()
+const local=new AsyncLocalStorage<Prisma.TransactionClient>()
+export const sql=Prisma.sql
+export type Row=Record<string,any>
+export function query<T=Row>(s:Prisma.Sql){return (local.getStore()??db).$queryRaw<T[]>(s)}
+export async function first(s:Prisma.Sql){return (await query(s))[0]}
+export async function one(s:Prisma.Sql){return await first(s)??fail('Запись недоступна',404)}
+export function fail(message='Действие недоступно',status=409):never{throw new HttpException(message,status)}
+export function check(value:unknown,message?:string,status?:number):asserts value{if(!value)fail(message,status)}
+export async function atomic<T>(fn:()=>Promise<T>):Promise<T>{
+ for(let i=0;;i++)try{return await db.$transaction(tx=>local.run(tx,fn),{isolationLevel:'Serializable',timeout:15000})}catch(e:any){
+ if(i<4 && (e.code==='P2034'||['40001','40P01'].includes(e.meta?.code)))continue
+ if(e.meta?.code==='23505')fail('Такая запись уже существует')
+ throw e
+ }}
+export async function notify(ids:string[],body:string,path:string){
+ for(const uid of new Set(ids))await query(sql`insert into notice(uid,body,path) values(${uid},${body},${path})`)
+}
