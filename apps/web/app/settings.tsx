@@ -5,6 +5,7 @@ export function Settings(){
  {q.data&&<form key={q.data.muted.join(',')} onSubmit={e=>{e.preventDefault();send('preferences',{muted:new FormData(e.currentTarget).getAll('muted')})}}>Отключить уведомления
  {['Сообщения','Поиски','Интересы','Группа','Заявки'].map(m=><label key={m}><input type="checkbox" name="muted" defaultChecked={q.data?.muted.includes(m)} value={m}/> {m}</label>)}<button>Сохранить настройки</button></form>}
  </article>
+ <details><summary>Мои действия</summary><List path="activity" render={x=><>{x.action} · {new Date(x.created).toLocaleString('ru')}</>}/></details>
  <details><summary>Пароль и сеансы</summary><div className="stack"><Form path="auth/password" title="Изменить пароль и выйти на других устройствах" fields={[[ 'current','Текущий пароль','password'],['password','Новый пароль от 12 символов','password']]}/>
  <List path="sessions" render={s=><>Вход · {new Date(s.created).toLocaleString('ru')}{s.current_session?' · этот сеанс':<Act path="sessions/revoke" data={{id:s.id}}>Завершить сеанс</Act>}</>}/></div></details>
  <details><summary>Обратная связь</summary><div className="stack"><Form path="feedback" fields={[[ 'body','Сообщение местной поддержке','textarea']]} title="Отправить обращение"/><List path="feedback" render={f=><><p>{f.body}</p><p>{f.response||'Ожидает ответа'}</p></>}/></div></details></>
@@ -18,4 +19,28 @@ export function Agreement({me,g}:Data){
  {a.version>0&&!a.approvals.includes(me.id)&&<Act path="agreement/approve" data={{version:a.version}}>Одобрить версию {a.version}</Act>}
  <Form key={a.version} path="agreement" extra={{version:a.version}} fields={[[ 'body','Уборка, гости, тишина, расходы','textarea']]} value={{body:a.body||'Уборка — \nГости — \nТишина — \nРасходы — '}} title="Сохранить новую версию"/>
  </div></details>
+}
+export function Allocation({id,me}:Data){
+ const q=useData('allocation?id='+id,true),send=useAction()
+ const a=q.data
+ return <details><summary>Предложить свои доли</summary>
+ {a?<form key={a.proposal?.version||0} onSubmit={e=>{e.preventDefault()
+ const shares=Object.fromEntries(Array.from(new FormData(e.currentTarget)).map(([k,v])=>[k,Math.round(Number(v)*100)]))
+ send('allocation',{id,version:a.proposal?.version||0,revision:a.revision,shares})
+ }}><p>В месяц · {a.total/100} ₽. Разовые расходы остаются поровну. Это внутреннее предложение.</p>
+ {a.members.map((m:Data)=><label key={m.id}>{m.name} {m.over&&'· выше бюджета'}<input name={m.id} type="number" step="0.01" min="0" defaultValue={m.share/100} required/></label>)}
+ <button>Предложить доли</button></form>:q.error?.message||'Загрузка…'}
+ {a?.proposal&&<><p>Согласовали · {a.proposal.approvals.length} из {a.members.length}</p>
+ {!a.proposal.approvals.includes(me.id)&&<Act path="allocation/approve" data={{id,version:a.proposal.version}}>Подтвердить доли</Act>}</>}
+ </details>
+}
+export function Analytics({params}:Data){
+ const dates=new URLSearchParams()
+ for(const k of ['from','to'])if(params.get(k))dates.set(k,params.get(k))
+ const {data,error}=useData<Data[]>('admin/analytics?'+dates)
+ return <details open={dates.size>0}><summary>Активность за период</summary><div className="stack">
+ <small>Даты UTC включительно. Успешные действия с момента включения журнала. По каждому виду показаны события и число разных аккаунтов.</small>
+ <form><label>От<input type="date" name="from" required defaultValue={dates.get('from')||''}/></label><label>До<input type="date" name="to" required defaultValue={dates.get('to')||''}/></label><button>Показать</button></form>
+ {error?.message}{data?.map(x=><div key={x.action}>{x.action} · {x.events} / {x.users}<progress className="w-full" max={data[0].events} value={x.events}/></div>)}{data?.length===0&&'Нет событий'}
+ <a download href={'/api/v1/admin/analytics?csv=1&'+dates}>Скачать агрегаты CSV</a></div></details>
 }

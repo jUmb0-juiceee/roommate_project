@@ -1,12 +1,14 @@
 import {List,Form,Data,useData} from './ui'
+import {Analytics} from './settings'
 import {Listing} from './housing'
 export function Admin({params,me}:Data){
  const tab=params.get('tab')||'listings',admin=me.role==='admin',stats=useData(admin?'admin/overview':'')
  const q=encodeURIComponent(params.get('q')||'')
  return <><h1>Управление</h1><nav>{['listings','reports','users',...admin?['audit','feedback']:[]].map((t,i)=><a key={t} href={'/admin?tab='+t}>{['Объявления','Жалобы','Пользователи','Аудит','Обращения'][i]}</a>)}</nav>
+ {admin&&<Analytics params={params}/>}
  {stats.data&&<details><summary>Всего в базе · текущие счётчики</summary>{Object.entries(stats.data).map(([k,v])=><p key={k}>{k} · {String(v)}</p>)}</details>}
  {tab==='users'?<form><input type="hidden" name="tab" value={tab}/><label>Имя или ID<input name="q"/></label><button>Искать</button></form>:!['audit','feedback'].includes(tab)&&<nav>{(tab==='reports'?['Открыта','В работе','Решена','Отклонена']:['На проверке','Опубликовано','Отклонено','Снято']).map(s=><a key={s} href={'/admin?tab='+tab+'&q='+s}>{s}</a>)}</nav>}
  <List path={'admin/'+encodeURIComponent(tab)+(q?'?'+(tab==='listings'?'state':'q')+'='+q:'')} render={x=>tab==='feedback'?<><p>{x.body}</p><Form path="admin/feedback" fields={[[ 'body','Ответ','textarea']]} title="Ответить" extra={{id:x.id}}/></>:tab==='listings'?<Listing l={x} scope="admin"/>:tab==='audit'?<><time>{new Date(x.created).toLocaleString('ru')}</time>{x.actor} → {x.target}<strong>{x.action}</strong><p>{x.reason}</p></>:<>
  {tab==='users'?<><h2>{x.name}</h2>{x.id} · {x.role} · {x.status}</>:<><h2>{x.kind} · {x.state}</h2>{x.target}<p>{x.context}</p><p>{x.reason}</p></>}
- {(tab==='users'?x.id!==me.id&&(admin||x.role==='user')&&x.status!=='inactive':['Открыта','В работе'].includes(x.state))&&<Form path={'admin/'+tab} extra={{id:x.id}} fields={[[ 'action','Действие',tab==='users'?[x.status==='active'?'suspend':'restore',...admin?['user','moderator','admin']:[]]:['В работе','Решена','Отклонена']],['reason','Основание','text']]} title="Подтвердить"/>}</>}/></>
+ {(tab==='users'?x.id!==me.id&&(admin||x.role==='user')&&!['inactive','deleted'].includes(x.status):['Открыта','В работе'].includes(x.state))&&<Form path={'admin/'+tab} extra={{id:x.id}} fields={[[ 'action','Действие',tab==='users'?[x.status==='active'?'suspend':'restore',...admin?['user','moderator','admin']:[]]:['В работе','Решена','Отклонена']],['reason','Основание','text']]} title="Подтвердить"/>}</>}/></>
 }

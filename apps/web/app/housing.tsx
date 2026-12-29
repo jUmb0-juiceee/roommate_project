@@ -3,6 +3,7 @@ import {useForm} from 'react-hook-form'
 import {Data,Field,Fields,Form,Act,List,useAction,useData} from './ui'
 import {Report,Filters} from './people'
 import {Upload} from './identity'
+import {Allocation} from './settings'
 import {Apply} from './journey'
 const kinds=['Квартира','Комната','Место'],yes=['Да','Нет'],sharing=[...yes,'Уточнить']
 function Editor({l={},refData}:Data){
@@ -44,6 +45,7 @@ export function Saved({me,group=false,leader}:Data){
  {s.lid?<Listing l={s.listing} me={me} group={group} scope="saved"/>:<><h2>{s.title} · {s.price} ₽</h2><p>{s.note}</p><a className="btn" href={s.url} target="_blank" rel="noopener noreferrer">Открыть источник ↗</a><p>Вне сервиса · со слов пользователя · {s.tracking}</p>
  {!['Отказ','Съехались'].includes(s.tracking)&&<Form path="tracking" title="Обновить вручную" extra={{id:s.id}} fields={[[ 'action','Статус',[...({'Сохранено':['Связались'],'Связались':['Просмотр запланирован'],'Просмотр запланирован':['Посмотрели'],'Посмотрели':['Съехались']} as Data)[s.tracking],'Отказ']]]}/>}
  {!group&&<><details><summary>Изменить ссылку</summary><Form path="bookmarks" extra={{id:s.id}} value={s} fields={linkFields} title="Сохранить"/></details><Act path="saved/add" data={{id:s.id,external:true,group:true}} confirmText="Скопировать ссылку с заметкой в группу?">Поделиться с группой</Act></>}</>}
+ {group&&s.listing?.live&&s.listing.occupants>1&&s.listing.costs[s.listing.occupants-1]&&!s.listing.costs[s.listing.occupants-1].monthlyUnknown&&<Allocation id={s.id} me={me}/>}
  {group&&<>{s.listing?.live&&s.revision!==s.listing.revision&&<strong>Условия изменились. Проверьте голоса.</strong>}{s.votes.map((v:Data)=><p key={v.uid}>{v.name} · {v.choice} {v.note} {s.lid&&v.revision!==s.listing.revision&&'· ранее'}</p>)}<Form path="vote" extra={{id:s.id,revision:s.listing?.revision}} fields={[[ 'choice','Голос',['За','Против','Обсудить','Снять']],['note','Заметка','text',true]]} title="Голосовать"/></>}
  {(!group||leader||s.uid===me.id)&&<Act path="saved/remove" data={{id:s.id}} confirmText="Удалить из списка?">Удалить</Act>}</>}/></>
 }

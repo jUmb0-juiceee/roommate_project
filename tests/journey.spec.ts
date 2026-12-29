@@ -14,6 +14,11 @@ test('C · shortlist, approvals, visit, result and manual link',async({browser,p
  await ok(b.request,'groups/respond',{id:group.id,accept:true})
  const item=await ok(a.request,'saved/add',{id,group:true})
  const vote={id:item.id,revision:1,choice:'За',note:'Подходит'}
+ const allocation={id:item.id,version:0,revision:1,shares:{[x]:3200000,[y]:2800000}}
+ expect((await post(a.request,'allocation',{...allocation,shares:{[x]:1,[y]:2}})).status()).toBe(409)
+ await ok(a.request,'allocation',allocation)
+ for(const p of [a,b])await ok(p.request,'allocation/approve',{id:item.id,version:1})
+ expect((await (await a.request.get('/api/v1/allocation?id='+item.id)).json()).proposal.approvals.length).toBe(2)
  await ok(a.request,'vote',vote)
  await ok(b.request,'vote',vote)
  expect((await post(c.request,'vote',vote)).status()).toBe(404)

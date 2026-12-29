@@ -78,12 +78,13 @@ route('GET conversations',z.strictObject({page}),async(f,u)=>query(sql`select t.
 const cursor=z.coerce.number().int().nonnegative()
 route('GET messages',z.strictObject({id,after:cursor.optional(),before:cursor.optional()}),async(f,u)=>{
  const c=await chat(u.id,f.id)
- const rows=await query(sql`select m.id,m.body,m.uid,a.name,m.created from message m join account a on m.uid=a.id where cid=${f.id} and m.id>${f.after||0} and m.id<${f.before||2147483647} order by m.id ${f.after?sql`asc`:sql`desc`} limit 40`)
+ const rows=await query(sql`select m.id,m.body,m.attachment,m.uid,a.name,m.created from message m join account a on m.uid=a.id where cid=${f.id} and m.id>${f.after||0} and m.id<${f.before||2147483647} order by m.id ${f.after?sql`asc`:sql`desc`} limit 40`)
  return {chat:c,rows:f.after?rows:rows.reverse()}
 })
-route('POST messages/send',z.strictObject({id,body:z.string().trim().min(1).max(3000)}),async({id,body},u)=>{
+route('POST messages/send',z.strictObject({id,body:z.string().trim().min(1).max(3000),attachment:id.optional()}),async({id,body,attachment},u)=>{
  const c=await chat(u.id,id);check(!c.closed)
- await query(sql`insert into message(cid,uid,body) values(${id},${u.id},${body})`)
+ if(attachment)await one(sql`select id from asset where id=${attachment} and uid=${u.id} and purpose='chat'`)
+ await query(sql`insert into message(cid,uid,body,attachment) values(${id},${u.id},${body},${attachment||null})`)
  const path='/messages?id='+id
  await query(sql`insert into notice(uid,body,path) select uid,'Новое сообщение',${path} from reader r where not exists(select from account where account.id=r.uid and 'Сообщения'=any(muted)) and cid=${id} and uid<>${u.id} and not exists(select from notice n where n.uid=r.uid and not seen and n.path=${path} and body='Новое сообщение')`)
 })

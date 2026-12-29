@@ -8,13 +8,15 @@ import {rateLimit} from 'express-rate-limit'
 import {z} from 'zod'
 import {routes,demo} from './routes'
 import {db,first,sql,atomic,check,fail} from './db'
-import './identity'
+import {collectDeleted} from './identity'
 import './people'
 import './housing'
 import './groups'
 import './journey'
 import './admin'
 import './settings'
+import './shares'
+import {activity} from './activity'
 const origin=process.env.ORIGIN
 if(!origin||!process.env.DATABASE_URL||!['development','production','test'].includes(process.env.APP_ENV||'')||process.env.APP_ENV==='production'&&(!origin.startsWith('https://')||process.env.DEMO_MODE==='true'))throw Error('Invalid environment')
 @Controller()
@@ -32,9 +34,12 @@ class Api{
  const execute=async()=>{
  const u=await first(sql`select a.id,a.role,a.state,a.name,s.token from session s join account a on a.id=s.uid where token=${token} and expires>now() and status='active'`)
  if(r.access!=='public'){check(u,'Войдите в аккаунт',401);check(r.access==='user'||u.role==='admin'||r.access==='staff'&&u.role==='moderator','Нет прав',403)}
- return r.run(data,u||{},req,res)
+ const value=await r.run(data,u||{},req,res)
+ if(write)await activity(path,u||{},value)
+ return value
  }
  const result=write?await atomic(execute):await execute()
+ if(path==='POST account/delete')void collectDeleted().catch(()=>console.error('Media cleanup pending'))
  if(!res.headersSent)res.status(200).send(result??{ok:true})
  }catch(e:any){
  const status=e instanceof HttpException?e.getStatus():e instanceof z.ZodError?400:500
@@ -65,6 +70,7 @@ async function start(){
  }
  SwaggerModule.setup('api/docs',app,{...doc,paths})
  }
+ setInterval(()=>void collectDeleted().catch(()=>console.error('Media cleanup pending')),300000).unref()
  app.enableShutdownHooks()
  await app.listen(4000,process.env.CONTAINER==='true'?'0.0.0.0':'127.0.0.1')
 }

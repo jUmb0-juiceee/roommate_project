@@ -1,4 +1,5 @@
 import {test,expect} from './fixture'
+import sharp from 'sharp'
 import {user,ok,post,persona,password,guard} from './helpers'
 test('A · wizard, persistence, filter and hard exclusion',async({browser,page:p})=>{
  guard()
@@ -38,7 +39,11 @@ test('Concurrent match, private chat and closure',async({browser,page:a})=>{
  const {id}=await like(a,y)
  expect(id).toBeTruthy()
  expect((await (await a.request.get('/api/v1/conversations')).json()).length).toBe(1)
- await ok(a.request,'messages/send',{id,body:'Здравствуйте'})
+ const image=await sharp({create:{width:8,height:8,channels:3,background:'green'}}).png().toBuffer()
+ const asset=await ok(a.request,'media/upload',{purpose:'chat',data:'data:image/png;base64,'+image.toString('base64')})
+ await ok(a.request,'messages/send',{id,body:'Здравствуйте',attachment:asset.id})
+ expect((await b.request.get('/api/v1/media?id='+asset.id)).headers()['content-type']).toContain('image/webp')
+ expect((await c.request.get('/api/v1/media?id='+asset.id)).status()).toBe(404)
  expect((await c.request.get('/api/v1/messages?id='+id)).status()).toBe(404)
  await ok(b.request,'matches/end',{id})
  expect((await post(a.request,'messages/send',{id,body:'тест'})).status()).toBe(409)

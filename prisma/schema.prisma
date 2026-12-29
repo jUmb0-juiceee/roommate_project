@@ -29,6 +29,7 @@ model account {
   muted                             String[]   @default([])
   asset_account_avatarToasset       asset?     @relation("account_avatarToasset", fields: [avatar], references: [id], onDelete: NoAction, onUpdate: NoAction)
   city_account_cityTocity           city?      @relation("account_cityTocity", fields: [city], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  activity                          activity[]
   asset_asset_uidToaccount          asset[]    @relation("asset_uidToaccount")
   audit                             audit[]
   blocked_blocked_dstToaccount      blocked[]  @relation("blocked_dstToaccount")
@@ -60,8 +61,10 @@ model account {
 model asset {
   id                            String    @id
   uid                           String
+  purpose                       String    @default("photo")
   account_account_avatarToasset account[] @relation("account_avatarToasset")
   account_asset_uidToaccount    account   @relation("asset_uidToaccount", fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  message                       message?
 }
 
 model audit {
@@ -129,6 +132,7 @@ model interest {
   account_interest_srcToaccount account   @relation("interest_srcToaccount", fields: [src], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@id([src, dst])
+  @@index([dst, kind], map: "incoming_likes")
 }
 
 model invite {
@@ -167,6 +171,7 @@ model listing {
 
   @@index([owner], map: "authored")
   @@index([city, state, district, kind, rent, expires], map: "catalog")
+  @@index([state, updated], map: "pending_moderation")
 }
 
 model member {
@@ -180,13 +185,15 @@ model member {
 }
 
 model message {
-  id      Int       @id @default(autoincrement())
-  cid     String
-  uid     String
-  body    String
-  created DateTime? @default(now()) @db.Timestamptz(6)
-  chat    chat      @relation(fields: [cid], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  account account   @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id         Int       @id @default(autoincrement())
+  cid        String
+  uid        String
+  body       String
+  created    DateTime? @default(now()) @db.Timestamptz(6)
+  attachment String?   @unique
+  asset      asset?    @relation(fields: [attachment], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  chat       chat      @relation(fields: [cid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  account    account   @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([cid, id], map: "history")
 }
@@ -211,6 +218,7 @@ model reader {
   account account @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@id([cid, uid])
+  @@index([uid, cid], map: "chat_list")
 }
 
 model report {
@@ -226,6 +234,7 @@ model report {
 
   @@unique([uid, target, kind])
   @@index([state, created], map: "queue")
+  @@index([uid], map: "reports_by_user")
 }
 
 model request {
@@ -257,20 +266,24 @@ model request {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model saved {
-  id       String   @id @default(dbgenerated("(gen_random_uuid())::text"))
-  uid      String
-  gid      String?
-  lid      String?
-  revision Int?
-  url      String?
-  title    String?
-  price    Int?
-  note     String?
-  tracking String?  @default("Сохранено")
-  team     team?    @relation(fields: [gid], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  listing  listing? @relation(fields: [lid], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  account  account  @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  vote     vote[]
+  id         String      @id @default(dbgenerated("(gen_random_uuid())::text"))
+  uid        String
+  gid        String?
+  lid        String?
+  revision   Int?
+  url        String?
+  title      String?
+  price      Int?
+  note       String?
+  tracking   String?     @default("Сохранено")
+  allocation allocation?
+  team       team?       @relation(fields: [gid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  listing    listing?    @relation(fields: [lid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  account    account     @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  vote       vote[]
+
+  @@index([gid, id], map: "saved_by_group")
+  @@index([uid, id], map: "saved_by_user")
 }
 
 model session {
@@ -282,6 +295,7 @@ model session {
   account account  @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([uid], map: "sessions")
+  @@index([expires], map: "expires_at")
 }
 
 model team {
@@ -307,6 +321,7 @@ model vote {
   account  account @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@id([sid, uid])
+  @@index([uid], map: "vote_by_user")
 }
 
 model agreement {
@@ -347,4 +362,24 @@ model search_hit {
   search  search  @relation(fields: [sid], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([sid, lid])
+}
+
+model activity {
+  id      Int      @id @default(autoincrement())
+  uid     String?
+  action  String
+  created DateTime @default(now()) @db.Timestamptz(6)
+  account account? @relation(fields: [uid], references: [id], onUpdate: NoAction)
+
+  @@index([created, action], map: "activity_time")
+  @@index([uid, id], map: "activity_user")
+}
+
+model allocation {
+  sid       String   @id
+  version   Int      @default(1)
+  revision  Int
+  shares    Json
+  approvals String[] @default([])
+  saved     saved    @relation(fields: [sid], references: [id], onDelete: Cascade, onUpdate: NoAction)
 }
