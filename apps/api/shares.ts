@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { route, id, byId } from "./routes";
 import { one, query, sql, check, first } from "./db";
-import { saved } from "./catalog";
+import { saved, changedAllocation } from "./catalog";
 import { roster } from "./groups";
 import { cost } from "./cost";
 async function context(sid: string, uid: string) {
@@ -67,6 +67,7 @@ route(
       sql`select version from allocation where sid=${d.id} and revision=${l.revision}`,
     );
     check((prior?.version || 0) === d.version, "Обновите расчёт");
+    if (prior) await changedAllocation(d.id, true);
     await query(
       sql`insert into allocation(sid,revision,shares,extras) values(${d.id},${l.revision}::int,${JSON.stringify(d.shares)}::jsonb,${d.extras ? JSON.stringify(d.extras) : null}::jsonb) on conflict(sid) do update set extras=excluded.extras, version=allocation.version+1,approvals='{}',shares=excluded.shares,revision=excluded.revision`,
     );
@@ -76,10 +77,12 @@ route(
   "POST allocation/approve",
   z.strictObject({ id, version: z.number().int() }),
   async (d, u) => {
-    const { l } = await context(d.id, u.id);
-    return one(
-      sql`update allocation set approvals=array_append(approvals,${u.id}) where sid=${d.id} and version=${d.version} and revision=${l.revision} and not (${u.id}=any(approvals)) returning version`,
+    const { l, members } = await context(d.id, u.id);
+    const result = await one(
+      sql`update allocation set approvals=array_append(approvals,${u.id}) where sid=${d.id} and version=${d.version} and revision=${l.revision} and not (${u.id}=any(approvals)) returning version,cardinality(approvals) as count`,
     );
+    if (result.count === members.length) await changedAllocation(d.id, false);
+    return { version: result.version };
   },
 );
 
@@ -87,9 +90,11 @@ route(
   "POST allocation/revoke",
   z.strictObject({ id, version: z.number().int() }),
   async (d, u) => {
-    await context(d.id, u.id);
-    return one(
-      sql`update allocation set approvals=array_remove(approvals,${u.id}) where sid=${d.id} and version=${d.version} and ${u.id}=any(approvals) returning version`,
+    const { l } = await context(d.id, u.id);
+    const result = await one(
+      sql`update allocation set approvals=array_remove(approvals,${u.id}) where sid=${d.id} and version=${d.version} and revision=${l.revision} and ${u.id}=any(approvals) returning version`,
     );
+    await changedAllocation(d.id, true);
+    return result;
   },
 );

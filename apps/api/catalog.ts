@@ -255,9 +255,19 @@ export async function saved(id: string, uid: string) {
     sql`select s.*,t.leader from saved s left join team t on s.gid=t.id where s.id=${id} and ((gid is null and uid=${uid}) or exists(select from member m where m.gid=s.gid and m.uid=${uid}))`,
   );
 }
+export async function changedAllocation(
+  sid: string,
+  previouslyAgreed: boolean,
+) {
+  await stopRequests(
+    sql`r.state in ('Согласование','Отправлена','Обсуждение','Предложено время') and (r.details->'split'->>'agreed')::boolean=${previouslyAgreed} and exists(select from saved s where s.id=${sid} and s.gid=r.gid and s.lid=r.lid)`,
+    "Распределение расходов изменилось. Нужна новая заявка",
+  );
+}
 route("POST saved/remove", byId, async ({ id }, u) => {
   const s = await saved(id, u.id);
   check(s.uid === u.id || s.leader === u.id);
+  if (s.gid && s.lid) await changedAllocation(id, true);
   await query(sql`delete from saved where id=${id}`);
 });
 route(

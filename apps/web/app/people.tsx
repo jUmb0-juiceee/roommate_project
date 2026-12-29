@@ -555,7 +555,10 @@ export function People({ path, params, me, refData }: Data) {
                 <h2>
                   {p.name} {p.age}
                 </h2>
-                <a href={"/people?id=" + p.id + "&scope=" + scope}>
+                <a
+                  style={{ display: "block", marginBottom: 6 }}
+                  href={"/people?id=" + p.id + "&scope=" + scope}
+                >
                   Ссылка на анкету →
                 </a>
                 <strong>

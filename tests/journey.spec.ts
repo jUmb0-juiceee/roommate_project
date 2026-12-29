@@ -77,6 +77,11 @@ test("C · shortlist, approvals, visit, result and manual link", async ({
   expect(await (await c.request.get("/api/v1/applications")).json()).toEqual(
     [],
   );
+  await ok(b.request, "allocation/revoke", { id: item.id, version: 1 });
+  const stopped = await (await a.request.get("/api/v1/applications")).json();
+  expect(stopped[0]).toMatchObject({ done: true, state: "Остановлена" });
+  await ok(b.request, "allocation/approve", { id: item.id, version: 1 });
+  await ok(a.request, "applications", data);
   const current = async (p: Page) =>
     (await (await p.request.get("/api/v1/applications")).json())[0];
   const click = async (p: Page, action: string) => {

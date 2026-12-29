@@ -29,6 +29,7 @@ try {
       timeout: 15000,
     });
     await expect(page.getByText(/Демонстрационные данные/)).toBeVisible();
+    await expect(page.getByText("Загрузка…", { exact: true })).toHaveCount(0);
     await page.screenshot({ path: "docs/screens/v02-" + login + ".png" });
     expect(errors).toEqual([]);
     const response = await page.request.post("/api/v1/auth/logout", {
