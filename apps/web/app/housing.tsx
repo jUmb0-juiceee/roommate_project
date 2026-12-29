@@ -37,16 +37,35 @@ export function Listing({l,me,scope,group=false}:Data){
 }
 const linkFields:Field[]=[['url','Внешняя ссылка','url'],['title','Название','text'],['price','Аренда, ₽','number'],['note','Условия и заметка','textarea',true]]
 export function Saved({me,group=false,leader}:Data){
- return <List path={group?'saved?group=1':'saved'} poll={group} render={s=><>
+ const [ids,set]=useState<string[]>([])
+ return <>{ids.length>0&&<><h2>Сравнение · {ids.length} из 3</h2><Compare ids={ids} group={group}/></>}<List path={group?'saved?group=1':'saved'} poll={group} render={s=><>
+ {s.listing?.live&&<label><input type="checkbox" checked={ids.includes(s.id)} disabled={ids.length===3&&!ids.includes(s.id)} onChange={e=>set(e.target.checked?[...ids,s.id]:ids.filter(k=>k!==s.id))}/> Сравнить</label>}
  {group&&<small>Добавил участник · {s.name}</small>}
  {s.lid?<Listing l={s.listing} me={me} group={group} scope="saved"/>:<><h2>{s.title} · {s.price} ₽</h2><p>{s.note}</p><a className="btn" href={s.url} target="_blank" rel="noopener noreferrer">Открыть источник ↗</a><p>Вне сервиса · со слов пользователя · {s.tracking}</p>
  {!['Отказ','Съехались'].includes(s.tracking)&&<Form path="tracking" title="Обновить вручную" extra={{id:s.id}} fields={[[ 'action','Статус',[...({'Сохранено':['Связались'],'Связались':['Просмотр запланирован'],'Просмотр запланирован':['Посмотрели'],'Посмотрели':['Съехались']} as Data)[s.tracking],'Отказ']]]}/>}
  {!group&&<><details><summary>Изменить ссылку</summary><Form path="bookmarks" extra={{id:s.id}} value={s} fields={linkFields} title="Сохранить"/></details><Act path="saved/add" data={{id:s.id,external:true,group:true}} confirmText="Скопировать ссылку с заметкой в группу?">Поделиться с группой</Act></>}</>}
  {group&&<>{s.listing?.live&&s.revision!==s.listing.revision&&<strong>Условия изменились. Проверьте голоса.</strong>}{s.votes.map((v:Data)=><p key={v.uid}>{v.name} · {v.choice} {v.note} {s.lid&&v.revision!==s.listing.revision&&'· ранее'}</p>)}<Form path="vote" extra={{id:s.id,revision:s.listing?.revision}} fields={[[ 'choice','Голос',['За','Против','Обсудить','Снять']],['note','Заметка','text',true]]} title="Голосовать"/></>}
- {(!group||leader||s.uid===me.id)&&<Act path="saved/remove" data={{id:s.id}} confirmText="Удалить из списка?">Удалить</Act>}</>}/>
+ {(!group||leader||s.uid===me.id)&&<Act path="saved/remove" data={{id:s.id}} confirmText="Удалить из списка?">Удалить</Act>}</>}/></>
 }
 export function Housing({path,me,params,refData}:Data){
  const edit=useData<Data[]>(path==='listings'&&params.has('id')?'my/listings?id='+params.get('id'):'')
  return <><nav><a href="/housing">Каталог</a>{me&&<><a href="/saved">Избранное и ссылки</a><a href="/listings">Мои объявления</a><a href="/listings?new=1">+ Разместить</a></>}</nav>
- {path==='listings'?params.has('new')?<Editor refData={refData}/>:params.has('id')?edit.data?.[0]?<Editor refData={refData} l={edit.data[0]}/>:edit.isPending?'Загрузка…':'Недоступно':<List path="my/listings" render={l=><Listing l={l} scope={path} me={me}/>}/>:path==='saved'?<><details><summary>Добавить внешнюю ссылку</summary><Form path="bookmarks" title="Сохранить ссылку" fields={linkFields}/></details><Saved me={me}/></>:<><h1>Жильё</h1><Filters params={params} fields={[[ 'q','Название','text'],['city','Город',refData.cities.map((c:Data)=>c.id)],['district','Район',refData.cities[0].districts],['kind','Тип',kinds],['min','Цена от','number'],['max','До','number'],['rooms','Комнат','number'],['n','Вместимость',['1','2','3']],['date','Свободно к','date'],['pet','Можно животных',yes],['smoke','Можно курить',yes],['sharing','Совместная аренда',sharing],['sort','Сортировка',['Дешевле','Дороже','Свежие']],...me?[[ 'group','Для группы',['Да']] as Field]:[]]}/><List path={'listings?'+params} render={l=><Listing l={l} me={me} group={params.has('group')}/>}/></>}</>
+ {path==='listings'?params.has('new')?<Editor refData={refData}/>:params.has('id')?edit.data?.[0]?<Editor refData={refData} l={edit.data[0]}/>:edit.isPending?'Загрузка…':'Недоступно':<List path="my/listings" render={l=><Listing l={l} scope={path} me={me}/>}/>:path==='saved'?<><details><summary>Добавить внешнюю ссылку</summary><Form path="bookmarks" title="Сохранить ссылку" fields={linkFields}/></details><Saved me={me}/></>:<><h1>Жильё</h1>{me&&<Searches params={params}/>}<Filters params={params} fields={[[ 'q','Название','text'],['city','Город',refData.cities.map((c:Data)=>c.id)],['district','Район',refData.cities[0].districts],['kind','Тип',kinds],['min','Цена от','number'],['max','До','number'],['rooms','Комнат','number'],['n','Вместимость',['1','2','3']],['date','Свободно к','date'],['pet','Можно животных',yes],['smoke','Можно курить',yes],['sharing','Совместная аренда',sharing],['sort','Сортировка',['Дешевле','Дороже','Свежие']],...me?[[ 'group','Для группы',['Да']] as Field]:[]]}/><List path={'listings?'+params} render={l=><Listing l={l} me={me} group={params.has('group')}/>}/></>}</>
+}
+function Compare({ids,group}:{ids:string[],group:boolean}){
+ const result=useData<Data[]>('compare?ids='+ids.join(',')+(group?'&group=1':''),group)
+ if(!result.data)return <p>{result.error?.message||'Загрузка…'}</p>
+ return <section className="cards">{result.data.map(x=>{
+ const c=x.costs[x.occupants-1]
+ return <article key={x.id}><h3>{x.title}</h3><span>{x.district} · с {x.available} · до {x.capacity} чел.</span>
+ {c?<><strong>Месяц · {c.monthlyUnknown?'от ':''}{rub(c.monthly)}</strong><span>Въезд · {c.entryUnknown?'от ':''}{rub(c.entry)}</span><p>{c.shares.map(rub).join(' / ')} · {c.fit}</p>{c.entryUnknown&&<strong>Уточните расходы</strong>}</>:'Недостаточно мест'}
+ {x.votes.map((v:Data)=><span key={v.name+v.choice}>{v.name} · {v.choice} {v.revision!==x.revision?'до изменений':''}</span>)}
+ {x.request&&<span>{x.request.state} · подтверждений {x.request.approvals}</span>}</article>
+ })}</section>
+}
+function Searches({params}:{params:URLSearchParams}){
+ return <details><summary>Сохранённые поиски</summary><div className="stack">
+ {!params.has('group')&&!params.has('id')&&<Form fields={[[ 'name','Название текущего поиска','text']]} path="searches" extra={{filters:Object.fromEntries(params)}} title="Сохранить поиск"/>}
+ <List path="searches" render={s=><><a href={'/housing?'+new URLSearchParams(s.filters)}>{s.name} →</a><Act path="searches/remove" data={{id:s.id}}>Удалить поиск</Act></>}/>
+ </div></details>
 }

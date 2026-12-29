@@ -1,6 +1,6 @@
 import {z} from 'zod'
 import {route,byId,id,page} from './routes'
-import {one,query,check,sql,notify,Row} from './db'
+import {one,query,check,first,sql,notify,Row} from './db'
 import {assets,area} from './identity'
 import {stopRequests,roster,membership,summary} from './groups'
 import {money,text,optional,yes} from '../../packages/contracts'
@@ -57,6 +57,7 @@ route('POST admin/listings',z.strictObject({id,revision:z.number().int().positiv
  const l=await one(sql`update listing set state=${d.action},reason=${d.reason},updated=now(),expires=now()+interval '30 days' where id=${d.id} and revision=${d.revision} and owner<>${u.id} and state=${d.action==='Снято'?'Опубликовано':'На проверке'} and exists(select from account where id=listing.owner and status='active') returning owner`)
  await query(sql`insert into audit(actor,target,action,reason) values(${u.id},${d.id},${d.action},${d.reason})`)
  await notify([l.owner],'Объявление · '+d.action,'/listings')
+ if(d.action==='Опубликовано')await searchHits(d.id)
  if(d.action==='Снято')await stopRequests(sql`r.lid=${d.id}`,'Снято модератором')
 },'staff')
 export const url=z.url({protocol:/^https?$/}).max(1500).transform(v=>{const u=new URL(v);u.hash='';return u.href}).refine(v=>!new URL(v).username&&!new URL(v).password)
@@ -101,4 +102,41 @@ route('POST tracking',z.strictObject({id,action:z.enum(['Связались','П
  const steps=['Сохранено','Связались','Просмотр запланирован','Посмотрели','Съехались']
  check(s.url&&steps.slice(0,4).includes(s.tracking)&&(d.action==='Отказ'||steps[steps.indexOf(s.tracking)+1]===d.action))
  await query(sql`update saved set tracking=${d.action} where id=${s.id}`)
+})
+const savedFilter=filter.omit({id:true,state:true,group:true,page:true})
+route('POST searches',z.strictObject({name:text,filters:savedFilter}),async(d,u)=>{
+ const {count}=await one(sql`select count(*)::int count from search where uid=${u.id}`)
+ check(count<20,'До 20 сохранённых поисков')
+ return one(sql`insert into search(uid,name,filters) values(${u.id},${d.name},${JSON.stringify(d.filters)}::jsonb) returning id`)
+})
+route('GET searches',z.strictObject({page}),async(f,u)=>query(sql`select id,name,filters from search where uid=${u.id} order by created desc,id limit 20 offset ${f.page*20}`))
+route('POST searches/remove',byId,async(d,u)=>one(sql`delete from search where id=${d.id} and uid=${u.id} returning id`))
+async function searchHits(lid:string){
+ await query(sql`with hits as (
+ insert into search_hit(sid,lid)
+ select s.id,l.id from search s join account a on s.uid=a.id cross join listing l
+ where l.id=${lid} and a.id<>l.owner and a.status='active'
+ and not ('Поиски'=any(a.muted))
+ and l.city=coalesce(filters->>'city',l.city) and l.kind=coalesce(filters->>'kind',l.kind)
+ and l.district=coalesce(filters->>'district',l.district)
+ and l.rent between coalesce((filters->>'min')::int,0) and coalesce((filters->>'max')::int,10000000)
+ and l.capacity>=coalesce((filters->>'n')::int,1) and l.available<=coalesce((filters->>'date')::date,l.available)
+ and (not (filters?'rooms') or l.details->>'rooms'=filters->>'rooms')
+ and (not (filters?'pet') or l.details->>'pet'=filters->>'pet')
+ and (not (filters?'smoke') or l.details->>'smoke'=filters->>'smoke')
+ and (not (filters?'sharing') or l.details->>'sharing'=filters->>'sharing')
+ and l.title ilike '%' || coalesce(filters->>'q','') || '%'
+ on conflict do nothing returning sid,lid)
+ insert into notice(uid,body,path) select s.uid,'Новое жильё · '||s.name,'/housing?id='||h.lid from hits h join search s on s.id=h.sid`)
+}
+route('GET compare',z.strictObject({ids:z.string().max(110).transform(v=>v.split(',')).pipe(z.array(id).min(1).max(3)),group:z.literal('1').optional()}),async(d,u)=>{
+ const t=d.group?await membership(u.id):null
+ const profiles=t?(await roster(t.id)).map(p=>p.profile):[]
+ const rows=await query(sql`select ${columns},s.id sid from saved s join listing l on l.id=s.lid where s.id=any(${d.ids}::text[]) and ${t?sql`s.gid=${t.id}`:sql`s.gid is null and s.uid=${u.id}`} and l.state='Опубликовано' and l.expires>now() order by l.rent,l.id limit 3`)
+ check(rows.length===d.ids.length,'Один из вариантов недоступен',404)
+ return Promise.all(rows.map(async l=>({
+ ...card(l,profiles),
+ votes:t?await query(sql`select a.name,v.choice,v.revision from vote v join account a on v.uid=a.id where sid=${l.sid} limit 3`):[],
+ request:t?await first(sql`select state,cardinality(approvals) approvals from request where gid=${t.id} and lid=${l.id} and not done`):null
+ })))
 })

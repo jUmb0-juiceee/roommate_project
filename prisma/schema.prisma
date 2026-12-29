@@ -26,6 +26,7 @@ model account {
   districts                         String[]   @default([])
   profile                           Json       @default("{}")
   avatar                            String?
+  muted                             String[]   @default([])
   asset_account_avatarToasset       asset?     @relation("account_avatarToasset", fields: [avatar], references: [id], onDelete: NoAction, onUpdate: NoAction)
   city_account_cityTocity           city?      @relation("account_cityTocity", fields: [city], references: [id], onDelete: NoAction, onUpdate: NoAction)
   asset_asset_uidToaccount          asset[]    @relation("asset_uidToaccount")
@@ -35,6 +36,7 @@ model account {
   chat_chat_aToaccount              chat[]     @relation("chat_aToaccount")
   chat_chat_bToaccount              chat[]     @relation("chat_bToaccount")
   event                             event[]
+  feedback                          feedback[]
   interest_interest_dstToaccount    interest[] @relation("interest_dstToaccount")
   interest_interest_srcToaccount    interest[] @relation("interest_srcToaccount")
   invite                            invite[]
@@ -47,6 +49,7 @@ model account {
   request_request_proposerToaccount request[]  @relation("request_proposerToaccount")
   request_request_uidToaccount      request[]  @relation("request_uidToaccount")
   saved                             saved[]
+  search                            search[]
   session                           session[]
   team                              team[]
   vote                              vote[]
@@ -140,7 +143,7 @@ model invite {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model listing {
-  id                      String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  id                      String       @id @default(dbgenerated("(gen_random_uuid())::text"))
   owner                   String
   city                    String
   district                String
@@ -148,18 +151,19 @@ model listing {
   kind                    String
   rent                    Int
   capacity                Int
-  available               DateTime  @db.Date
+  available               DateTime     @db.Date
   details                 Json
-  photos                  String[]  @default([])
-  state                   String?   @default("Черновик")
-  revision                Int       @default(1)
+  photos                  String[]     @default([])
+  state                   String?      @default("Черновик")
+  revision                Int          @default(1)
   reason                  String?
-  updated                 DateTime? @default(now()) @db.Timestamptz(6)
-  expires                 DateTime? @db.Timestamptz(6)
-  city_listing_cityTocity city      @relation("listing_cityTocity", fields: [city], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  account                 account   @relation(fields: [owner], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  updated                 DateTime?    @default(now()) @db.Timestamptz(6)
+  expires                 DateTime?    @db.Timestamptz(6)
+  city_listing_cityTocity city         @relation("listing_cityTocity", fields: [city], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  account                 account      @relation(fields: [owner], references: [id], onDelete: NoAction, onUpdate: NoAction)
   request                 request[]
   saved                   saved[]
+  search_hit              search_hit[]
 
   @@index([owner], map: "authored")
   @@index([city, state, district, kind, rent, expires], map: "catalog")
@@ -273,21 +277,24 @@ model session {
   token   String   @id
   uid     String
   expires DateTime @db.Timestamptz(6)
+  id      String   @unique @default(dbgenerated("(gen_random_uuid())::text"))
+  created DateTime @default(now()) @db.Timestamptz(6)
   account account  @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([uid], map: "sessions")
 }
 
 model team {
-  id       String    @id
-  leader   String?
-  revision Int       @default(1)
-  invite   invite[]
-  member   member[]
-  request  request[]
-  saved    saved[]
-  chat     chat      @relation(fields: [id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  account  account?  @relation(fields: [leader], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id        String     @id
+  leader    String?
+  revision  Int        @default(1)
+  agreement agreement?
+  invite    invite[]
+  member    member[]
+  request   request[]
+  saved     saved[]
+  chat      chat       @relation(fields: [id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  account   account?   @relation(fields: [leader], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }
 
 model vote {
@@ -300,4 +307,44 @@ model vote {
   account  account @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@id([sid, uid])
+}
+
+model agreement {
+  gid       String   @id
+  body      String
+  version   Int      @default(1)
+  approvals String[] @default([])
+  team      team     @relation(fields: [gid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model feedback {
+  id       String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  uid      String
+  body     String
+  response String?
+  created  DateTime @default(now()) @db.Timestamptz(6)
+  account  account  @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([uid, created], map: "feedback_inbox")
+}
+
+model search {
+  id         String       @id @default(dbgenerated("(gen_random_uuid())::text"))
+  uid        String
+  name       String
+  filters    Json
+  created    DateTime     @default(now()) @db.Timestamptz(6)
+  account    account      @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  search_hit search_hit[]
+
+  @@unique([uid, name])
+}
+
+model search_hit {
+  sid     String
+  lid     String
+  listing listing @relation(fields: [lid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  search  search  @relation(fields: [sid], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([sid, lid])
 }
