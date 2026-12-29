@@ -1,1 +1,17 @@
-export function Groups(props:unknown){return null}
+import {Act,Data,useData} from './ui'
+import {Saved} from './housing'
+import {Block} from './people'
+function Summary({g}:Data){
+ return <><h2>{g.budget.toLocaleString('ru')} ₽ в месяц</h2><p>{g.city} · {g.districts.join(', ')||'Нет общих ограничений'}<br/>{g.start} — {g.end} · {g.min}–{g.max} мес.</p>{g.uncertain&&<p>Уточните полные расходы участников</p>}{g.conflict&&<strong>Условия расходятся. Обновите анкеты перед подачей заявки.</strong>}</>
+}
+export function Groups({me}:Data){
+ const {data:g,error}=useData('groups',true)
+ if(!g)return error?.message||'Загрузка…'
+ if(!g.id)return <><h1>Моя группа</h1>{g.invites.map((i:Data)=><article key={i.gid}><h2>Приглашение · {i.members.map((m:Data)=>m.name).join(', ')}</h2><Summary g={i}/><time>До {new Date(i.expires).toLocaleString('ru')}</time><div className="row"><Act path="groups/respond" data={{id:i.gid,accept:true}}>Вступить</Act><Act path="groups/respond" data={{id:i.gid,accept:false}}>Отклонить</Act></div></article>)}<p>Приглашайте соседей через личный чат после взаимного интереса. Создав группу, вы перестанете получать приглашения.</p>{me.state==='Активна'?<Act path="groups">Создать группу</Act>:<a href="/profile">Активировать анкету</a>}</>
+ const leader=g.leader===me.id
+ return <><h1>Группа · {g.members.length>1?'активна':'формируется'}</h1>
+ <div className="cards"><article><Summary g={g}/><a className="btn" href={'/messages?id='+g.id}>Общий чат</a><a href="/applications">Заявки и просмотры →</a></article>
+ <article><h2>Участники</h2>{g.members.map((m:Data)=><div className="row" key={m.id}>{m.name} {m.id===g.leader&&'· лидер'}{m.id!==me.id&&<>{leader&&<Act path="groups/transfer" data={{id:m.id}}>Передать роль</Act>}<Block id={m.id}/></>}</div>)}{leader&&g.members.length<3&&<a href="/messages">Пригласить из чата →</a>}
+ <div className="row"><Act path="groups/leave" confirmText="Выйти и остановить активные заявки?">Выйти</Act>{leader&&<Act path="groups/archive" danger confirmText="Распустить группу и остановить заявки?">В архив</Act>}</div></article></div>
+ <h2>Общий список</h2><a href="/housing?group=Да">Найти жильё для группы →</a><Saved group me={me} leader={leader}/></>
+}

@@ -89,3 +89,16 @@ route('GET saved',z.strictObject({page,group:z.literal('1').optional()}),async(f
  }
  return rows
 })
+route('POST vote',z.strictObject({id,choice:z.enum(['За','Против','Обсудить','Снять']),note:z.string().max(500),revision:z.number().int().optional()}),async(d,u)=>{
+ const s=await saved(d.id,u.id)
+ check(s.gid)
+ if(d.choice==='Снять'){await query(sql`delete from vote where sid=${s.id} and uid=${u.id}`);return}
+ if(s.lid)await one(sql`select id from listing where id=${s.lid} and revision=${d.revision||0} and state='Опубликовано' and expires>now()`)
+ await query(sql`insert into vote values(${s.id},${u.id},${d.choice},${d.note},${d.revision||null}::int) on conflict(sid,uid) do update set choice=excluded.choice,note=excluded.note,revision=excluded.revision`)
+})
+route('POST tracking',z.strictObject({id,action:z.enum(['Связались','Просмотр запланирован','Посмотрели','Отказ','Съехались'])}),async(d,u)=>{
+ const s=await saved(d.id,u.id)
+ const steps=['Сохранено','Связались','Просмотр запланирован','Посмотрели','Съехались']
+ check(s.url&&steps.slice(0,4).includes(s.tracking)&&(d.action==='Отказ'||steps[steps.indexOf(s.tracking)+1]===d.action))
+ await query(sql`update saved set tracking=${d.action} where id=${s.id}`)
+})

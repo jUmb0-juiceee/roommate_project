@@ -48,3 +48,54 @@ export async function stopForBlock(a:string,b:string){
  await query(sql`delete from invite where (uid=${a} and gid in(select gid from member where uid=${b})) or (uid=${b} and gid in(select gid from member where uid=${a}))`)
  await stopRequests(sql`(l.owner=${a} and ${b}=any(r.participants)) or (l.owner=${b} and ${a}=any(r.participants))`,'Контакт недоступен')
 }
+async function create(uid:string){
+ await active(uid)
+ const {id}=await one(sql`insert into chat(kind) values('Группа') returning id`)
+ await query(sql`insert into team(id,leader) values(${id},${uid})`)
+ await query(sql`insert into member(uid,gid) values(${uid},${id})`)
+ await readers(id,[uid])
+ await query(sql`delete from invite where uid=${uid}`)
+ return {id,leader:uid}
+}
+route('POST groups',empty,async(_,u)=>create(u.id))
+route('GET groups',empty,async(_,u)=>{
+ const t=await first(sql`select t.id,t.leader,t.revision from team t join member on gid=t.id where uid=${u.id}`)
+ if(!t)return {invites:await Promise.all((await query(sql`select gid,expires from invite where uid=${u.id} and expires>now() order by expires desc limit 20`)).map(async i=>({...i,...summary(await roster(i.gid))})))}
+ return {...t,...summary(await roster(t.id))}
+})
+async function verifyInvite(gid:string,leader:string,uid:string){
+ await one(sql`select id from chat where a=least(${leader},${uid}) and b=greatest(${leader},${uid}) and not closed`)
+ const rows=await roster(gid)
+ check(rows.length<3&&!await first(sql`select from member where uid=${uid}`),'Нет свободного места или участник уже в группе')
+ for(const m of rows)await allowed(uid,m.id)
+ const profile=await active(uid)
+ check(!summary([...rows,{id:uid,profile}]).conflict,'Есть несовместимые обязательные условия')
+}
+route('POST groups/invite',byId,async({id},u)=>{
+ const t=await first(sql`select t.* from team t join member on gid=t.id where uid=${u.id}`)||await create(u.id)
+ check(t.leader===u.id)
+ await verifyInvite(t.id,u.id,id)
+ const invitation=await first(sql`insert into invite values(${t.id},${id},now()+interval '7 days') on conflict(gid,uid) do update set expires=excluded.expires where invite.expires<=now() returning gid`)
+ if(invitation)await notify([id],'Приглашение в группу','/group')
+})
+route('POST groups/respond',z.strictObject({id,accept:z.boolean()}),async(d,u)=>{
+ const {leader}=await one(sql`select t.leader from team t join invite i on t.id=i.gid where t.id=${d.id} and i.uid=${u.id} and i.expires>now() for update`)
+ await query(sql`delete from invite where gid=${d.id} and uid=${u.id}`)
+ if(!d.accept)return
+ await verifyInvite(d.id,leader,u.id)
+ await query(sql`insert into member(uid,gid) values(${u.id},${d.id})`)
+ await query(sql`delete from invite where uid=${u.id}`)
+ await readers(d.id,[u.id])
+ await changed(d.id)
+})
+route('POST groups/leave',empty,async(_,u)=>leave(u.id))
+route('POST groups/archive',empty,async(_,u)=>{
+ const g=await membership(u.id);check(g.leader===u.id)
+ for(const m of await roster(g.id))await leave(m.id)
+})
+route('POST groups/transfer',byId,async({id},u)=>{
+ const g=await membership(u.id);check(g.leader===u.id&&(await membership(id)).id===g.id)
+ await query(sql`update team set leader=${id} where id=${g.id}`)
+ await query(sql`delete from invite where gid=${g.id}`)
+ await notify((await roster(g.id)).map(m=>m.id),'Лидер изменился','/group')
+})
