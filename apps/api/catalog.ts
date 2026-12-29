@@ -272,19 +272,29 @@ route(
     const rows = await query(
       sql`select s.id,s.uid,s.url,s.title,s.price,s.note,s.tracking,s.lid,s.revision,a.name from saved s join account a on a.id=s.uid where ${gid ? sql`s.gid=${gid}` : sql`s.uid=${u.id} and s.gid is null`} order by s.id limit 20 offset ${f.page * 20}`,
     );
+    if (!rows.length) return rows;
+    const lids = rows.map((r) => r.lid).filter(Boolean);
+    const listings = lids.length
+      ? await query(
+          sql`select ${columns},owner=${u.id} mine from listing l where l.id=any(${lids}::text[])`,
+        )
+      : [];
+    const cards = new Map(listings.map((l) => [l.id, l]));
+    const votes = gid
+      ? await query(
+          sql`select v.sid,v.uid,a.name,v.choice,v.note,v.revision from vote v join account a on a.id=v.uid join member m on m.uid=v.uid and m.gid=${gid} where v.sid=any(${rows.map((r) => r.id)}::text[])`,
+        )
+      : [];
     for (const r of rows) {
       if (r.lid) {
-        const l = await one(
-          sql`select ${columns},owner=${u.id} mine from listing l where id=${r.lid}`,
-        );
+        const l = cards.get(r.lid);
+        check(l, "Объявление недоступно", 404);
         r.listing = l.live
           ? card(l, ps, pricing?.get(l.id))
           : { id: l.id, title: l.title, live: false };
       }
       if (gid)
-        r.votes = await query(
-          sql`select v.uid,a.name,v.choice,v.note,v.revision from vote v join account a on a.id=v.uid where sid=${r.id} limit 3`,
-        );
+        r.votes = votes.flatMap(({ sid, ...v }) => (sid === r.id ? [v] : []));
     }
     return rows;
   },

@@ -1,3 +1,4 @@
+import { query, sql } from "../apps/api/db";
 import { test, expect } from "./fixture";
 import { user, ok, post } from "./helpers";
 import { csvTemplate } from "../packages/contracts/import";
@@ -125,4 +126,39 @@ test("person search alerts respect pause and deduplicate reactivation", async ({
   ).json();
   for (let n = 0; n < 2; n++) await ok(b.request, "profile", { state, data });
   expect(await notices()).toHaveLength(1);
+});
+
+test("retention requires admin and counts mature cohorts and distinct returns", async ({
+  page,
+  browser,
+}) => {
+  const member = await browser.newPage();
+  const uid = await user(member, "Участник");
+  const path = "/api/v1/admin/retention";
+  expect((await member.request.get(path)).status()).toBe(403);
+  await user(page, "Аналитик", {}, "admin");
+  const read = async () => {
+    const res = await page.request.get(path);
+    expect(res.status()).toBe(200);
+    return res.json();
+  };
+  const previous = await read();
+  await query(
+    sql`update activity set created=current_date-10 where uid=${uid} and action='Регистрация'`,
+  );
+  await query(
+    sql`insert into activity(uid,action,created) values(${uid},'Вход',current_date-9),(${uid},'Анкета',current_date-9),(${uid},'Вход',current_date-3)`,
+  );
+  const current = await read();
+  const value = (
+    data: { days: { d: number; eligible: number; returned: number }[] },
+    d: number,
+  ) => data.days.find((x) => x.d === d) ?? { eligible: 0, returned: 0 };
+  for (const d of [1, 7, 30]) {
+    const before = value(previous, d),
+      after = value(current, d);
+    expect(after.eligible - before.eligible).toBe(d === 30 ? 0 : 1);
+    expect(after.returned - before.returned).toBe(d === 30 ? 0 : 1);
+  }
+  expect(current.daily).toEqual(previous.daily);
 });

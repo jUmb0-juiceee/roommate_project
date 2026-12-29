@@ -41,8 +41,8 @@ route("GET people", filters, async (f, u) => {
   let rows: Row[] = [],
     after = "";
   for (;;) {
-    const batch =
-      await query(sql`select a.id,a.profile,a.seen,i.kind from account a
+    const batch = await query(sql`select a.id,a.profile,a.seen,i.kind,
+ ${f.scope === "in" && !team ? sql`exists(select from member where uid=a.id)` : sql`false`} as grouped from account a
  left join interest i on i.src=${u.id} and i.dst=a.id and (i.until is null or i.until>now())
  where a.state='Активна' and a.status='active' and a.id<>${u.id} and a.city=${a.city} and a.id>${after}
  and a.startdate<=${a.enddate}::date and a.enddate>=${a.startdate}::date
@@ -61,22 +61,17 @@ route("GET people", filters, async (f, u) => {
       const p = item.profile,
         m = match(a, p);
       if (!m || (team && !fitsThird(team, p))) continue;
-      if (f.scope === "in" && !team) {
-        const incoming = await first(
-          sql`select gid from member where uid=${item.id}`,
-        );
-        if (incoming) {
-          const group = await recruiting(item.id);
-          if (
-            !group ||
-            !fitsThird(group, a) ||
-            (await first(
-              sql`select from barriers where src=${u.id} and dst=any(${group.map((x) => x.id)}::text[])`,
-            ))
-          )
-            continue;
-          item.third = true;
-        }
+      if (item.grouped) {
+        const group = await recruiting(item.id);
+        if (
+          !group ||
+          !fitsThird(group, a) ||
+          (await first(
+            sql`select from barriers where src=${u.id} and dst=any(${group.map((x) => x.id)}::text[])`,
+          ))
+        )
+          continue;
+        item.third = true;
       }
       if (team)
         m.score = Math.min(...team.map((x) => match(x.profile, p)?.score ?? 0));
