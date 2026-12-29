@@ -45,5 +45,5 @@ export function Profile({initial,refData}:{initial:Data,refData:Data}){
  <form key={step} onSubmit={e=>{e.preventDefault();if(step<2)set(step+1);else save('Активна')}}><Fields fields={steps[step]} register={register}/><div className="row">{step>0&&<button type="button" className="alt" onClick={()=>set(step-1)}>Назад</button>}<button>{step<2?'Далее':'Активировать'}</button></div></form>
  <div className="row">{['Черновик',...step===2?['Заполнена']:[],...['Пауза','Скрыта','Активна'].includes(state)?['Пауза','Скрыта']:[]].map(s=><button key={s} onClick={()=>save(s)} className="alt">{s}</button>)}</div>
  <details><summary>Предпросмотр</summary><h2>{watch('name')} {watch('age')}</h2><p>{watch('bio')}</p>{watch('goal')} · {watch('budget')} ₽ · {watch('districts')?.join(', ')||'Любой район'}</details>
- <Act path="auth/logout" next="/">Выйти</Act></article>
+ <a href="/blocks">Настройки, сеансы и поддержка →</a><Act path="auth/logout" next="/">Выйти</Act></article>
 }

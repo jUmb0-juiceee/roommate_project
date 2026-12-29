@@ -1,4 +1,5 @@
 import {Act,Data,useData} from './ui'
+import {Agreement} from './settings'
 import {Saved} from './housing'
 import {Block} from './people'
 function Summary({g}:Data){
@@ -13,5 +14,5 @@ export function Groups({me}:Data){
  <div className="cards"><article><Summary g={g}/><a className="btn" href={'/messages?id='+g.id}>Общий чат</a><a href="/applications">Заявки и просмотры →</a></article>
  <article><h2>Участники</h2>{g.members.map((m:Data)=><div className="row" key={m.id}>{m.name} {m.id===g.leader&&'· лидер'}{m.id!==me.id&&<>{leader&&<Act path="groups/transfer" data={{id:m.id}}>Передать роль</Act>}<Block id={m.id}/></>}</div>)}{leader&&g.members.length<3&&<a href="/messages">Пригласить из чата →</a>}
  <div className="row"><Act path="groups/leave" confirmText="Выйти и остановить активные заявки?">Выйти</Act>{leader&&<Act path="groups/archive" danger confirmText="Распустить группу и остановить заявки?">В архив</Act>}</div></article></div>
- <h2>Общий список</h2><a href="/housing?group=Да">Найти жильё для группы →</a><Saved group me={me} leader={leader}/></>
+ <Agreement g={g} me={me}/><h2>Общий список</h2><a href="/housing?group=Да">Найти жильё для группы →</a><Saved group me={me} leader={leader}/></>
 }

@@ -17,5 +17,6 @@ export async function atomic<T>(fn:()=>Promise<T>):Promise<T>{
  throw e
  }}
 export async function notify(ids:string[],body:string,path:string){
- for(const uid of new Set(ids))await query(sql`insert into notice(uid,body,path) values(${uid},${body},${path})`)
+ const category=path.startsWith('/people')?'Интересы':path.startsWith('/messages')?'Сообщения':path.startsWith('/group')?'Группа':path.startsWith('/applications')?'Заявки':''
+ for(const uid of new Set(ids))await query(sql`insert into notice(uid,body,path) select id,${body},${path} from account where id=${uid} and not (${category}=any(muted))`)
 }

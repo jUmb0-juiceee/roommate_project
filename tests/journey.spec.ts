@@ -44,6 +44,8 @@ test('C · shortlist, approvals, visit, result and manual link',async({browser,p
  await click(a,'Подтвердить')
  await click(b,'Подтвердить')
  expect((await current(c)).state).toBe('Просмотр подтверждён')
+ expect(await (await a.request.get('/api/v1/calendar?id='+r.id)).text()).toContain('BEGIN:VEVENT')
+ expect((await m.request.get('/api/v1/calendar?id='+r.id)).status()).toBe(404)
  for(const action of ['Посмотрели','Заселились'])for(const p of [c,b,a]){
  const r=await current(p)
  await ok(p.request,'applications/action',{id:r.id,version:r.version,action})

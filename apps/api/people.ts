@@ -85,7 +85,7 @@ route('POST messages/send',z.strictObject({id,body:z.string().trim().min(1).max(
  const c=await chat(u.id,id);check(!c.closed)
  await query(sql`insert into message(cid,uid,body) values(${id},${u.id},${body})`)
  const path='/messages?id='+id
- await query(sql`insert into notice(uid,body,path) select uid,'Новое сообщение',${path} from reader r where cid=${id} and uid<>${u.id} and not exists(select from notice n where n.uid=r.uid and not seen and n.path=${path} and body='Новое сообщение')`)
+ await query(sql`insert into notice(uid,body,path) select uid,'Новое сообщение',${path} from reader r where not exists(select from account where account.id=r.uid and 'Сообщения'=any(muted)) and cid=${id} and uid<>${u.id} and not exists(select from notice n where n.uid=r.uid and not seen and n.path=${path} and body='Новое сообщение')`)
 })
 route('POST messages/read',z.strictObject({id,pos:cursor}),async({id,pos},u)=>{
  await chat(u.id,id)

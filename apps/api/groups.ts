@@ -24,6 +24,7 @@ export function summary(rows:Row[]){
  return {conflict,sizes,districts,city:ps[0]?.city,budget:ps.reduce((s,p)=>s+(p.budget||0),0),uncertain:ps.some(p=>p.basis!=='Все расходы'),start:ps.map(p=>p.startdate).sort().at(-1),end:ps.map(p=>p.enddate).sort()[0],min:Math.max(...ps.map(p=>p.min)),max:Math.min(...ps.map(p=>p.max)),members:rows.map(({id,name})=>({id,name}))}
 }
 async function changed(gid:string){
+ await query(sql`update agreement set version=version+1,approvals='{}' where gid=${gid}`)
  await query(sql`update team set revision=revision+1 where id=${gid}`)
  await stopRequests(sql`r.gid=${gid}`,'Состав группы изменился. Нужна новая заявка')
  const rows=await roster(gid)

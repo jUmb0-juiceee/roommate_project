@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react'
 import {Act,List,Data,Form,Fields,api,flash,Field} from './ui'
+import {Settings} from './settings'
 import {goals,yes} from '../../../packages/contracts'
 export function Report({kind,target}:{kind:string,target:string|number}){
  return <details><summary>Пожаловаться</summary><Form path="reports" title="Отправить жалобу" extra={{kind,target}} fields={[[ 'reason','Причина',['Спам','Мошенничество','Поведение','Недостоверность','Другое']],['comment','Комментарий','textarea',true]]}/></details>
@@ -38,7 +39,7 @@ export function Filters({params,fields}:{params:URLSearchParams,fields:Field[]})
 function locationPath(){return typeof window==='undefined'?'/':location.pathname}
 export function People({path,params,me,refData}:Data){
  const scope=params.get('scope')||'all'
- if(path==='blocks')return <><h1>Настройки</h1><h2>Блокировки</h2><List path="blocks" render={x=><>{x.name}<Act path="unblock" data={{id:x.id}}>Разблокировать</Act></>}/><Act path="deactivate" danger next="/" confirmText="Снять объявления, выйти из группы и отключить аккаунт? История останется.">Деактивировать аккаунт</Act></>
+ if(path==='blocks')return <><h1>Настройки</h1><Settings/><h2>Блокировки</h2><List path="blocks" render={x=><>{x.name}<Act path="unblock" data={{id:x.id}}>Разблокировать</Act></>}/><Act path="deactivate" danger next="/" confirmText="Снять объявления, выйти из группы и отключить аккаунт? История останется.">Деактивировать аккаунт</Act></>
  if(path==='notifications')return <><h1>Уведомления</h1><Act path="notifications/read">Прочитать все</Act><List path="notifications" poll render={x=><><time>{new Date(x.created).toLocaleString('ru')}</time><a href={x.path}>{x.body} →</a>{!x.seen&&<Act path="notifications/read" data={{id:x.id}}>Прочитано</Act>}</>}/></>
  if(path==='messages')return params.has('id')?<Thread id={params.get('id')} me={me}/>:<><h1>Сообщения</h1><List path="conversations" poll render={x=><a href={'/messages?id='+x.id}><h2>{x.name||x.kind} {x.unread>0&&'· '+x.unread}</h2>{x.closed?'Завершён':x.body?.slice(0,120)||'Написать →'}</a>}/></>
  if(me.state!=='Активна')return <a className="btn" href="/profile">Заполните и активируйте анкету</a>

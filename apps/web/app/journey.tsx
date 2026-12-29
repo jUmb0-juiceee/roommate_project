@@ -14,6 +14,7 @@ export function Journey({params,me}:Data){
  <p>{r.details.intro} · заезд {r.details.date}<br/>Расчёт {r.details.unknown?'от ':''}{r.details.monthly/100} ₽/мес.</p>
  <p>{r.details.body}</p><small>Удобное время · {r.details.slots}</small>
  {r.slot&&<strong>{new Date(r.slot).toLocaleString('ru')} · местное время</strong>}
+ {r.state==='Просмотр подтверждён'&&<><a className="btn alt" download href={'/api/v1/calendar?id='+r.id}>В календарь .ics</a><details><summary>Чек-лист просмотра</summary>{['Уточнить полномочия автора','Сверить расходы и возврат залога','Осмотреть комнаты и технику','Обсудить соседей, гостей и тишину'].map(x=><label key={x}><input type="checkbox"/> {x}</label>)}<small>Отметки действуют до закрытия страницы.</small></details></>}
  {r.approved>0&&<p>Подтверждений · {r.approved}</p>}
  {r.cid&&<a href={'/messages?id='+r.cid}>Чат заявки →</a>}
  {r.actions.map((action:string)=>{

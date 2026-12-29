@@ -14,6 +14,7 @@ import './housing'
 import './groups'
 import './journey'
 import './admin'
+import './settings'
 const origin=process.env.ORIGIN
 if(!origin||!process.env.DATABASE_URL||!['development','production','test'].includes(process.env.APP_ENV||'')||process.env.APP_ENV==='production'&&(!origin.startsWith('https://')||process.env.DEMO_MODE==='true'))throw Error('Invalid environment')
 @Controller()
@@ -48,7 +49,7 @@ async function start(){
  app.setGlobalPrefix('api/v1')
  app.use((req:Request,res:Response,next:NextFunction)=>{res.locals.id=randomUUID();const t=Date.now();res.set('Cache-Control','private, no-store');res.on('finish',()=>console.log(JSON.stringify({id:res.locals.id,path:req.path,status:res.statusCode,ms:Date.now()-t})));next()})
  const limiter=(limit:number)=>rateLimit({limit,windowMs:60000,message:{code:429,message:'Слишком часто. Повторите через минуту'}})
- app.use(['/api/v1/auth/login','/api/v1/auth/register'],limiter(process.env.APP_ENV==='test'?120:35))
+ app.use(['/api/v1/auth/password','/api/v1/auth/login','/api/v1/auth/register'],limiter(process.env.APP_ENV==='test'?120:35))
  app.use(['/api/v1/messages/send','/api/v1/interests','/api/v1/reports','/api/v1/media/upload'],limiter(80))
  app.use(limiter(2400))
  app.useBodyParser('json',{limit:'8mb'})

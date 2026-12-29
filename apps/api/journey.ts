@@ -104,3 +104,9 @@ route('POST applications/action',z.strictObject({id,version:revision,action:z.en
  await query(sql`update request set state=${state},slot=${slot}::timestamptz,proposer=${proposer},approvals=${approvals}::text[],submitted=${submitted},done=${done},cid=${cid},version=version+1 where id=${d.id}`)
  await record({...r,state,submitted},u.id,[u.name,d.action,state,slot?.toISOString(),d.reason].filter(Boolean).join(' · '))
 })
+route('GET calendar',z.strictObject({id}),async(f,u,req,res)=>{
+ const r=await one(sql`select r.id,r.slot,r.version from request r join listing l on l.id=r.lid where r.id=${f.id} and ${access(u.id)} and r.state=${confirmed} and not r.done`)
+ const utc=(date:Date)=>date.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'')
+ const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//ROOMMATE//Visit//RU','BEGIN:VEVENT','UID:'+r.id+'@roommate.local','SEQUENCE:'+r.version,'DTSTAMP:'+utc(new Date()),'DTSTART:'+utc(r.slot),'SUMMARY:Просмотр жилья ROOMMATE','END:VEVENT','END:VCALENDAR','']
+ res.attachment('visit.ics').type('text/calendar').send(lines.join('\r\n'))
+})
