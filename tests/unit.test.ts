@@ -112,3 +112,44 @@ test("room price stays fixed and unknown entry fees remain visible", () => {
   expect(fixed.commission).toBe(100000);
   expect(fixed.fit).toBe("Выше бюджета");
 });
+
+test("custom split requires all current members and current revision", () => {
+  const l = {
+    city: a.city,
+    district: "Центр",
+    kind: "Квартира",
+    rent: 50000,
+    capacity: 2,
+    revision: 2,
+    details: {
+      regular: 0,
+      once: 0,
+      deposit: 20000,
+      fee: "Нет",
+      utilities: "Включены",
+      sharing: "Да",
+      pet: "Нет",
+    },
+  };
+  const members = [
+    { ...a, id: "a", name: "Анна", entry: 35000, basis: "Все расходы" },
+    { ...a, id: "b", name: "Борис", entry: 40000, basis: "Все расходы" },
+  ];
+  const plan = {
+    revision: 2,
+    approvals: ["a", "b"],
+    shares: { a: 2900000, b: 2100000 },
+    extras: { a: 800000, b: 1200000 },
+  };
+  const agreed = cost(l, 2, members, plan);
+  expect(agreed.initial).toEqual([3700000, 3300000]);
+  expect(agreed.reasons).toContain("Анна · превышен бюджет въезда");
+  for (const stale of [{ revision: 1 }, { approvals: ["a", "c"] }]) {
+    const fallback = cost(l, 2, members, { ...plan, ...stale });
+    expect(fallback.customPending).toBe(true);
+    expect(fallback.initial).toEqual([3500000, 3500000]);
+  }
+  expect(cost(l, 2, [members[0], { ...members[1], pet: "Да" }], plan).fit).toBe(
+    "Не подходит",
+  );
+});

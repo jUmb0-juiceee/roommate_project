@@ -19,11 +19,16 @@ const signup = credentials.extend({
 for (const method of ["login", "register"])
   route(
     "POST auth/" + method,
-    method === "login" ? credentials : signup,
+    method === "login"
+      ? credentials
+      : signup.transform(async ({ password, ...fields }) => ({
+          ...fields,
+          passwordHash: await hash(password),
+        })),
     async (d, _, req, res) => {
       let uid: string;
       if ("name" in d) {
-        const password = await hash(d.password);
+        const password = d.passwordHash;
         uid = (
           await one(
             sql`insert into account(email,name,hash) values(${d.email},${d.name},${password}) returning id`,

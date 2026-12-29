@@ -63,7 +63,7 @@ class Api {
           "Запрос отклонён",
           403,
         );
-      const data = r.schema.parse(write ? req.body : req.query);
+      const data = await r.schema.parseAsync(write ? req.body : req.query);
       const token = createHash("sha256")
         .update(
           req.headers.cookie?.match(/(?:^|; *)rm=([a-f0-9]{64})/)?.[1] || "",
