@@ -17,3 +17,4 @@ export async function user(p:Page,name:string,override:object={},role='user'){
  if(role!=='user')await query(sql`update account set role=${role} where id=${id}`)
  return id
 }
+export const listing={title:'Квартира '+Date.now(),kind:'Квартира',district:'Невский',city:'Санкт-Петербург',rent:60000,capacity:3,available:'2029-01-01',photos:[],details:{description:'Светлая квартира',role:'Собственник',months:6,furniture:'Да',pet:'Да',smoke:'Нет',sharing:'Да',contact:'В чате',utilities:'Включены',deposit:0,fee:'Нет',regular:0,once:0,rights:'on'}}

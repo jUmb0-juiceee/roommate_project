@@ -1,0 +1,12 @@
+**/node_modules
+**/.next
+**/*.tsbuildinfo
+dist
+.tools
+.git
+media
+.env*
+*.log
+test-results
+playwright-report
+ROOMMATE_SPEC.md
