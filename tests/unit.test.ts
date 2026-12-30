@@ -232,3 +232,36 @@ test("report quotes multiline cells and protects spreadsheet formulas", () => {
   expect(csv).toContain("'@test");
   expect(csv).toContain('"a"";b\nc"');
 });
+
+import { externalCard } from "../apps/api/external";
+test("manual expenses distinguish unknown from explicit zero", () => {
+  const base = {
+    price: 40000,
+    ext: { utility: 2100, deposit: 0, commission: 0, once: 0 },
+  };
+  const unknown = cost(externalCard(base), 1);
+  expect(unknown.monthly).toBe(4210000);
+  expect(unknown.monthlyUnknown).toBe(true);
+  expect(unknown.entryUnknown).toBe(true);
+  const exact = cost(
+    externalCard({ ...base, ext: { ...base.ext, regular: 0 } }),
+    1,
+  );
+  expect(exact.entry).toBe(4210000);
+  expect(exact.entryUnknown).toBe(false);
+});
+test("proportional deposit returns conserve each contribution to the last cent", () => {
+  const start = [1, 52, 101],
+    remaining = start.slice(),
+    paid = [0, 0, 0];
+  for (const amount of [1, 37, 51, 64, 1]) {
+    const shares = divide(amount, 3, "Веса", remaining)!;
+    expect(shares.reduce((a, b) => a + b, 0)).toEqual(amount);
+    shares.forEach((v, i) => {
+      remaining[i] -= v;
+      paid[i] += v;
+      expect(remaining[i]).toBeGreaterThanOrEqual(0);
+    });
+  }
+  expect(paid).toEqual(start);
+});

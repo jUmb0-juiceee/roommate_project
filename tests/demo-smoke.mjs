@@ -58,6 +58,14 @@ try {
         fullPage: true,
       });
     if (login === "pair") {
+      const conditions = page
+        .getByText("Условия · Доступно", { exact: true })
+        .first();
+      await conditions.click();
+      await conditions
+        .locator("..")
+        .screenshot({ path: "docs/screens/v05-card.png" });
+      await conditions.click();
       const summary = page
         .getByText("Предложить свои доли", { exact: true })
         .first();
@@ -88,6 +96,16 @@ try {
         await expect(page.getByText("Записать возмещение")).toBeVisible();
         await expect(page.getByText("Общий холодильник")).toHaveCount(0);
       } else {
+        const settlement = page
+          .getByText("Залог и выезд", { exact: true })
+          .first();
+        await settlement.click();
+        await expect(page.getByText(/Вернули первую часть/)).toBeVisible();
+        await page.getByLabel("Расчёт при выезде").selectOption({ index: 1 });
+        await settlement
+          .locator("..")
+          .screenshot({ path: "docs/screens/v05-bond.png" });
+        await settlement.click();
         await page.getByText("Бюджет на месяц", { exact: true }).click();
         await expect(page.getByText(/Учтено .*моя доля/)).toBeVisible();
         await page.getByText("Регулярные платежи", { exact: true }).click();

@@ -164,6 +164,7 @@ async function main() {
 }
 main()
   .then(expand04)
+  .then(expand05)
   .finally(() => db.$disconnect());
 
 async function expand() {
@@ -344,4 +345,42 @@ async function expand04() {
     );
   });
   console.log("Demo v0.4 installed");
+}
+
+async function expand05() {
+  await atomic(async () => {
+    if (
+      !(await first(
+        sql`insert into demo_extension values('v05') on conflict do nothing returning name`,
+      ))
+    )
+      return;
+    const b = await first(
+      sql`insert into bond(period,author,contributions,confirmed) select id,${id(400)},array[1200000,1000000,800000],people from tenure where id=${id(442)} and ended is null and not exists(select from bond where period=${id(442)}) returning id,confirmed`,
+    );
+    if (b)
+      await query(
+        sql`insert into bond_event(bid,author,kind,reason,shares,approved,state,resolved_by) values(${b.id},${id(400)},'Возврат','Вернули первую часть',array[120000,100000,80000],${b.confirmed}::text[],'Принято',${id(402)})`,
+      );
+    const ext = {
+      kind: "Квартира",
+      city,
+      source: "Учебная карточка",
+      area: 54,
+      rooms: 2,
+      capacity: 3,
+      utility: 3700,
+      regular: 600,
+      deposit: 50000,
+      commission: 0,
+      availability: "Доступно",
+      sharing: "Да",
+      pros: "Две отдельные комнаты",
+      cons: "Уточнить разовые расходы",
+      checked: date(0),
+    };
+    await query(
+      sql`insert into saved(uid,gid,url,title,price,note,ext) select uid,gid,'https://example.org/demo/v05','Две комнаты у парка',55000,'',${JSON.stringify(ext)}::jsonb from member where uid=${id(302)} and gid=${id(332)} on conflict do nothing`,
+    );
+  });
 }
