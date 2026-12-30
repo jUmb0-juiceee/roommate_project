@@ -282,5 +282,45 @@ test("series snapshots, independent payer and departure totals", async ({
   ).json();
   expect(ledger.transfers).toEqual([{ from: x, to: y, amount: 999 }]);
   await ok(a.request, "routines/pause", { id, paused: true, end: true });
+  const bond = await ok(a.request, "bond", {
+    period,
+    contributions: { [x]: 200, [y]: 100 },
+  });
+  const act = (action: string, amount?: number, event?: string) => ({
+    id: bond.id,
+    action,
+    amount,
+    event,
+  });
+  const status = async () =>
+    (await a.request.get("/api/v1/settlement?period=" + period)).json();
+  await ok(a.request, "bond/action", act("Внесено"));
+  expect((await post(a.request, "bond/action", act("Возврат", 90))).ok()).toBe(
+    false,
+  );
+  await ok(b.request, "bond/action", act("Внесено"));
+  await ok(a.request, "bond/action", act("Возврат", 90));
+  const pending = await status();
+  const vote = act("Принято", undefined, pending.history[0].id);
+  expect((await post(a.request, "bond/action", vote)).ok()).toBe(false);
+  await ok(b.request, "bond/action", vote);
+  expect(
+    (await status()).bond.remaining.sort((a: number, b: number) => a - b),
+  ).toEqual([70, 140]);
+  for (const data of [act("Удержание", 10), act("Возврат", 211)])
+    expect((await post(b.request, "bond/action", data)).ok()).toBe(false);
+  await ok(a.request, "bond/action", {
+    ...act("Удержание", 210),
+    reason: "Ремонт",
+  });
+  await ok(
+    b.request,
+    "bond/action",
+    act("Принято", undefined, (await status()).history[0].id),
+  );
+  const result = await status();
+  expect(result.bond.remaining).toEqual([0, 0]);
+  expect(result.transfers).toEqual(ledger.transfers);
+
   await b.close();
 });
