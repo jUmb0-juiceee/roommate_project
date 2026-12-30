@@ -1,3 +1,5 @@
+import { generate } from "../apps/api/routines";
+import { atomic, query, sql } from "../apps/api/db";
 import { test, expect } from "./fixture";
 import { user, ok, post } from "./helpers";
 test("hidden details, private candidate notes, mutual answers and meeting access", async ({
@@ -216,6 +218,21 @@ test("team workspace isolates plans, hides ballots and balances exact cents", as
     (await (await a.request.get("/api/v1/occurrences?id=" + id)).json())[0];
   const bill = await due(schedule.id),
     chore = await due(duty.id);
+  await atomic(async () => {
+    await generate(schedule.id);
+    await query(
+      sql`update routine set begins=current_date-interval '1 month',next_due=current_date where id=${duty.id}`,
+    );
+    await generate();
+    await generate();
+  });
+  expect((await due(duty.id)).owner).toBe(x); // original 2099 fixture sorts last in time
+  const history = async (id: string) =>
+    await (await a.request.get("/api/v1/occurrences?id=" + id)).json();
+  expect(await history(schedule.id)).toHaveLength(1);
+  expect(
+    (await history(duty.id)).map((item: { owner: string }) => item.owner),
+  ).toEqual([x, y]);
   const mark = { id: bill.id, version: 1, action: "Выполнено", amount: 101 };
   expect((await post(b.request, "occurrence", mark)).ok()).toBeFalsy();
   expect((await balance()).transfers[0].amount).toBe(1600);

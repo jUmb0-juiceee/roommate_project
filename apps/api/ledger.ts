@@ -3,7 +3,7 @@ import { route, id, page } from "./routes";
 import { query, one, first, sql, notify, check, Row } from "./db";
 import { enabled } from "./social";
 import { categories } from "../../packages/contracts/ledger";
-import { balance } from "./workspace";
+import { periodBalance } from "./workspace";
 import { membership, roster } from "./groups";
 route("GET periods", z.strictObject({ page }), async (d, u) =>
   query(
@@ -15,11 +15,8 @@ async function scope(period: string, uid: string) {
     sql`select * from tenure where id=${period} and ${uid}=any(people)`,
   );
 }
-async function totals(t: Row) {
-  const rows =
-    await query(sql`select owner,participants,amount,shares,false payment from work_item where gid=${t.gid} and epoch=${t.epoch}::int and kind='Расходы' and state='Открыто'
- union all select sender,array[recipient],amount,null,true from repayment where period=${t.id} and state='Получено'`);
-  return balance(t.people, rows);
+function totals(t: Row) {
+  return periodBalance(t.gid, t.epoch, t.people);
 }
 route("GET ledger", z.strictObject({ period: id, page }), async (d, u) => {
   const t = await scope(d.period, u.id);

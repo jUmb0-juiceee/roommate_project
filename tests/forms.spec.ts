@@ -1,5 +1,5 @@
 import { test, expect } from "./fixture";
-import { listing, user } from "./helpers";
+import { listing, user, ok } from "./helpers";
 test("author form creates a draft and submits it without exposing drafts to guests", async ({
   page,
   request,
@@ -81,4 +81,62 @@ test("mobile task from group to calendar with access after reload", async ({
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(375);
+});
+
+test("former member records reimbursement on mobile and recipient confirms in archive", async ({
+  page: a,
+  browser,
+}) => {
+  const b = await browser.newPage({ viewport: { width: 375, height: 840 } });
+  const x = await user(a, "Кира"),
+    y = await user(b, "Сергей");
+  await ok(a.request, "interests", { id: y, action: "like" });
+  await ok(b.request, "interests", { id: x, action: "like" });
+  await ok(a.request, "groups/invite", { id: y });
+  const group = async () => (await a.request.get("/api/v1/groups")).json();
+  await ok(b.request, "groups/respond", {
+    id: (await group()).id,
+    accept: true,
+  });
+  await ok(a.request, "workspace", {
+    kind: "Расходы",
+    owner: x,
+    participants: [x, y],
+    method: "Проценты",
+    values: [2500, 7500],
+    title: "Фильтр",
+    amount: 10000,
+    due: "2026-01-01",
+    epoch: (await group()).epoch,
+    nonce: crypto.randomUUID(),
+  });
+  await ok(b.request, "groups/leave");
+  for (const p of [a, b]) {
+    await p.goto("/group");
+    await p
+      .getByText("История составов и взаиморасчёты", { exact: true })
+      .click();
+  }
+  await a.getByRole("button", { name: /№2/ }).click();
+  await b.getByLabel(/Возвращено/).fill("75");
+  await b.getByRole("button", { name: "Записать возмещение" }).click();
+  await expect(
+    b.locator("article").filter({ hasText: /Сергей → Кира .*Ожидает/ }),
+  ).toBeVisible();
+  expect(
+    await b.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(375);
+  await a.reload();
+  await a
+    .getByText("История составов и взаиморасчёты", { exact: true })
+    .click();
+  await a.getByRole("button", { name: /№2/ }).click();
+  a.once("dialog", (d) => d.accept());
+  await a.getByRole("button", { name: "Получено", exact: true }).click();
+  await expect(a.getByText(/Кира · расчёт закрыт/)).toBeVisible();
+  await b.reload();
+  await b
+    .getByText("История составов и взаиморасчёты", { exact: true })
+    .click();
+  await expect(b.getByText(/Сергей · расчёт закрыт/)).toBeVisible();
 });

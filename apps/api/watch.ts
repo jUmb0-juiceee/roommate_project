@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { route, id, page } from "./routes";
-import { one, query, sql, check, first } from "./db";
-import { membership, roster } from "./groups";
+import { one, query, sql, check } from "./db";
+import { membership } from "./groups";
 import { cost } from "./cost";
 route("GET watches", z.strictObject({ page }), async (d, u) => {
   const g = await membership(u.id);
@@ -71,34 +71,33 @@ export async function publishGroup(lid: string) {
     sql`select *,available::text available_day from listing where id=${lid}`,
   );
   l.available = l.available_day;
-  const watches = await query(
-    sql`select w.* from watch w join team t on t.id=w.gid and t.epoch=w.epoch where not paused and (w.kind='' or w.kind=${l.kind}) and (district='' or district=${l.district}) and maximum>=${l.rent}::int and not exists(select from member m where m.gid=w.gid and (m.uid=${l.owner} or exists(select from barriers where src=m.uid and dst=${l.owner})))`,
-  );
-  for (const w of watches) {
-    const people = await roster(w.gid);
-    if (people.length < 2 || people.length > l.capacity) continue;
-    const c = cost(
-      l,
-      people.length,
-      people.map((x) => x.profile),
-    );
-    if (
-      c.conflicts.length ||
-      c.monthlyUnknown ||
-      c.monthly > w.maximum * 100 ||
-      c.fit === "Выше бюджета"
-    )
-      continue;
-    const prev = await first(
-      sql`select rent from watch_hit where wid=${w.id} and lid=${lid} order by revision desc limit 1`,
-    );
-    if (prev && Math.abs(prev.rent - l.rent) * 100 < prev.rent * 5) continue;
-    const hit = await first(
-      sql`insert into watch_hit(wid,lid,revision,rent) values(${w.id},${lid},${l.revision}::int,${l.rent}::int) on conflict do nothing returning lid`,
-    );
-    if (hit)
-      await query(
-        sql`insert into notice(uid,body,path) select a.id,${prev ? "Групповой поиск · цена изменилась" : "Групповой поиск · новое жильё"},${"/housing?group=Да&id=" + lid} from account a join member m on m.uid=a.id where m.gid=${w.gid} and a.status='active' and not ('Поиски'=any(a.muted))`,
+  let cursor = "";
+  for (;;) {
+    const watches =
+      await query(sql`select w.*, (select rent from watch_hit where wid=w.id and lid=${lid} order by revision desc limit 1) previous,
+ (select json_agg(a.profile||jsonb_build_object('groupLimits',case when t.limits is not null and not exists(select from member x where x.gid=t.id and not(x.uid=any(t.agreed))) then t.limits end) order by m.joined,a.id) from member m join account a on m.uid=a.id where m.gid=w.gid) profiles
+ from watch w join team t on t.id=w.gid and t.epoch=w.epoch where w.id>${cursor} and not paused and (w.kind='' or w.kind=${l.kind}) and (district='' or district=${l.district}) and maximum>=${l.rent}::int and not exists(select from member m where m.gid=w.gid and (m.uid=${l.owner} or exists(select from barriers where src=m.uid and dst=${l.owner}))) order by w.id limit 100`);
+    const hits = watches.filter((w) => {
+      if (
+        !w.profiles ||
+        w.profiles.length < 2 ||
+        w.profiles.length > l.capacity
+      )
+        return false;
+      const c = cost(l, w.profiles.length, w.profiles);
+      return (
+        !c.conflicts.length &&
+        !c.monthlyUnknown &&
+        c.monthly <= w.maximum * 100 &&
+        c.fit !== "Выше бюджета" &&
+        (!w.previous || Math.abs(w.previous - l.rent) * 100 >= w.previous * 5)
       );
+    });
+    if (hits.length)
+      await query(sql`with hits as (
+ insert into watch_hit(wid,lid,revision,rent) select unnest(${hits.map((w) => w.id)}::text[]),${lid},${l.revision}::int,${l.rent}::int on conflict do nothing returning wid)
+ insert into notice(uid,body,path) select distinct a.id,case when h.wid=any(${hits.filter((w) => w.previous).map((w) => w.id)}::text[]) then 'Групповой поиск · цена изменилась' else 'Групповой поиск · новое жильё' end,${"/housing?group=Да&id=" + lid}::text from hits h join watch w on w.id=h.wid join member m on m.gid=w.gid join account a on a.id=m.uid where a.status='active' and not ('Поиски'=any(a.muted))`);
+    if (watches.length < 100) break;
+    cursor = watches[watches.length - 1].id;
   }
 }

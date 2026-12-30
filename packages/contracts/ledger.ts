@@ -48,3 +48,23 @@ export function divide(
   }
   return out;
 }
+
+export function csvReport(rows: (string | number)[][]) {
+  return (
+    "\ufeff" +
+    rows
+      .map((row) =>
+        row
+          .map((raw) => {
+            const v = String(raw),
+              safe =
+                typeof raw === "string" && /^[\s\p{Cc}]*[=+@-]/u.test(v)
+                  ? "'" + v
+                  : v;
+            return '"' + safe.replaceAll('"', '""') + '"';
+          })
+          .join(";"),
+      )
+      .join("\r\n")
+  );
+}

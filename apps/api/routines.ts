@@ -21,7 +21,7 @@ export function nextDue(start: string, frequency: string, n: number) {
 }
 export async function generate(only?: string) {
   const templates = await query(
-    sql`select r.*,begins::text anchor,next_due::text scheduled_on from routine r join tenure t on t.id=r.period join module f on f.name=r.kind where f.enabled and t.ended is null and not paused and (until_date is null or next_due<=until_date) and ${only ? sql`r.id=${only}` : sql`next_due<=current_date+7`} order by next_due limit 50 for update of r skip locked`,
+    sql`select r.*,begins::text anchor,next_due::text scheduled_on from routine r join tenure t on t.id=r.period join module f on f.name=r.kind where f.enabled and t.ended is null and not paused and (until_date is null or next_due<=until_date) and ${only ? sql`r.id=${only} and step=0` : sql`next_due<=current_date+7`} order by next_due limit 50 for update of r skip locked`,
   );
   for (const r of templates) {
     const owner = r.people[r.kind === "Расходы" ? 0 : r.step % r.people.length];
@@ -33,7 +33,7 @@ export async function generate(only?: string) {
     );
   }
   const due = await query(
-    sql`update occurrence o set reminded=true from routine r,tenure t,module f where o.series=r.id and t.id=r.period and t.ended is null and f.name=r.kind and f.enabled and not o.reminded and o.state='Запланировано' and o.due<=current_date returning o.owner`,
+    sql`update occurrence o set reminded=true from routine r,tenure t,module f where o.id in(select id from occurrence where not reminded and state='Запланировано' and due<=current_date and series in(select s.id from routine s join tenure p on p.id=s.period join module f on f.name=s.kind where p.ended is null and f.enabled) order by due limit 100) and o.series=r.id and t.id=r.period and t.ended is null and f.name=r.kind and f.enabled and not o.reminded and o.state='Запланировано' and o.due<=current_date returning o.owner`,
   );
   for (const x of due)
     await notify([x.owner], "Наступил срок по расписанию", "/group");

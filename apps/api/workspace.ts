@@ -271,13 +271,22 @@ export function balance(members: string[], rows: Row[]) {
       }
   return { summary, transfers };
 }
+export async function periodBalance(
+  gid: string,
+  epoch: number,
+  members: string[],
+) {
+  // Aggregate per payer and beneficiary, rounding each individual receipt first.
+  const rows =
+    await query(sql`select w.owner,array[p.uid] participants,sum(coalesce(w.shares[p.i::int],w.amount/cardinality(w.participants)+(p.i<=w.amount%cardinality(w.participants))::int))::bigint amount,false payment
+ from work_item w cross join lateral unnest(w.participants) with ordinality p(uid,i)
+ where w.gid=${gid} and w.epoch=${epoch}::int and w.kind='Расходы' and w.state='Открыто' group by w.owner,p.uid
+ union all select sender,array[recipient],sum(amount)::bigint,true from repayment r join tenure t on t.id=r.period where t.gid=${gid} and t.epoch=${epoch}::int and state='Получено' group by sender,recipient`);
+  return balance(members, rows);
+}
 route("GET balance", empty, async (_, u) => {
   const { g, members } = await context(u.id, "Расходы");
-  const rows = await query(
-    sql`select owner,participants,amount,shares,false payment from work_item where gid=${g.id} and epoch=${g.epoch}::int and kind='Расходы' and state='Открыто'
- union all select sender,array[recipient],amount,null,true from repayment r join tenure t on t.id=r.period where t.gid=${g.id} and t.epoch=${g.epoch}::int and state='Получено'`,
-  );
-  return balance(members, rows);
+  return periodBalance(g.id, g.epoch, members);
 });
 route("GET agenda", empty, async (_, u) =>
   query(sql`select * from (

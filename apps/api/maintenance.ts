@@ -9,7 +9,7 @@ export function maintain() {
     await query(sql`delete from invite where expires<=now()`);
     await generate();
     const plans = await query(
-      sql`update saved set reminded=true where not reminded and deadline<=current_date returning gid,uid,responsible`,
+      sql`update saved set reminded=true where id in(select id from saved where not reminded and deadline<=current_date order by deadline limit 100) returning gid,uid,responsible`,
     );
     for (const p of plans)
       await notify(

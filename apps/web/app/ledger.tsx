@@ -2,7 +2,7 @@ import { Routines } from "./routines";
 import { useState, useRef } from "react";
 import { useAction, useData, Data, Act } from "./ui";
 import { money } from "./workspace";
-import { categories } from "../../../packages/contracts/ledger";
+import { categories, csvReport } from "../../../packages/contracts/ledger";
 function pages(i: number, set: (n: number) => void, n: number) {
   return (
     <div className="row">
@@ -136,6 +136,21 @@ function Period({ t, g, me }: Data) {
             </div>
           ))}
           <h3>Возмещения</h3>
+          {l.payments.length > 0 && (
+            <Download
+              title="Возмещения"
+              rows={[
+                ["Дата", "От", "Кому", "Копейки", "Статус"],
+                ...l.payments.map((x: Data) => [
+                  x.created,
+                  name(x.sender),
+                  name(x.recipient),
+                  x.amount,
+                  x.state,
+                ]),
+              ]}
+            />
+          )}
           {l.payments.map((x: Data) => (
             <article key={x.id}>
               {new Date(x.created).toLocaleString("ru")} · {name(x.sender)} →{" "}
@@ -233,6 +248,38 @@ function Period({ t, g, me }: Data) {
         </form>
       )}
       {journal.error?.message}
+      {j && !archive && j.rows.length > 0 && (
+        <>
+          <Download
+            title="Журнал"
+            rows={[
+              [
+                "Дата",
+                "Название",
+                "Категория",
+                "Копейки",
+                "Плательщик",
+                "Статус",
+              ],
+              ...j.rows.map((x: Data) => [
+                x.due,
+                x.title,
+                x.category,
+                x.amount,
+                name(x.owner),
+                x.state,
+              ]),
+            ]}
+          />
+          <Download
+            title="Итоги по фильтру"
+            rows={[
+              ["Категория", "Копейки"],
+              ...j.breakdown.map((x: Data) => [x.category, x.amount]),
+            ]}
+          />
+        </>
+      )}
       {j?.breakdown.map((x: Data) => (
         <p key={x.category}>
           {x.category} · {money(x.amount)}
@@ -386,5 +433,30 @@ function Budget({ t, me, g, enabled }: Data) {
         </>
       )}
     </details>
+  );
+}
+
+function Download({
+  title,
+  rows,
+}: {
+  title: string;
+  rows: (string | number)[][];
+}) {
+  return (
+    <button
+      className="alt"
+      onClick={() => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(
+          new Blob([csvReport(rows)], { type: "text/csv;charset=utf-8" }),
+        );
+        a.download = title + ".csv";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      }}
+    >
+      {title} · CSV {title.startsWith("Итоги") ? "" : "этой страницы"}
+    </button>
   );
 }

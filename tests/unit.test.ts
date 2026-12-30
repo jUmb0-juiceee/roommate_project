@@ -224,3 +224,11 @@ test("recurrence keeps original month anchor", () => {
   expect(nextDue("2028-02-29", "Год", 1)).toBe("2029-02-28");
   expect(nextDue("2028-12-30", "Неделя", 1)).toBe("2029-01-06");
 });
+
+import { csvReport } from "../packages/contracts/ledger";
+test("report quotes multiline cells and protects spreadsheet formulas", () => {
+  const csv = csvReport([["  =1+1", "@test", 'a";b\nc', 31]]);
+  expect(csv).toContain("'  =1+1");
+  expect(csv).toContain("'@test");
+  expect(csv).toContain('"a"";b\nc"');
+});
