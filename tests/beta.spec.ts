@@ -59,6 +59,17 @@ test("chat replay, reply, ownership, archive and deletion", async ({
   const rows = await history();
   expect(rows).toHaveLength(1);
   const mid = rows[0].id;
+  await ok(a.request, "draft", { id, body: "Приватный текст" });
+  expect(
+    (await (await b.request.get("/api/v1/draft?id=" + id)).json()).draft,
+  ).toBe("");
+  await ok(b.request, "messages/mark", { id, mid, icon: "👍" });
+  await ok(b.request, "messages/mark", { id, mid });
+  expect((await history())[0].reactions).toEqual([{ icon: "👍", mine: true }]);
+  expect(
+    (await (await b.request.get("/api/v1/messages?id=" + id)).json()).chat.mark
+      .id,
+  ).toBe(mid);
   expect(
     (
       await post(b.request, "messages/change", { id, mid, body: "Нет" })

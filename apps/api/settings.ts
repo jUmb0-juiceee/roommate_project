@@ -48,14 +48,31 @@ route(
   },
 );
 const body = z.string().trim().min(3).max(2000);
-route("POST feedback", z.strictObject({ body }), async (d, u) =>
-  one(
-    sql`insert into feedback(uid,body) values(${u.id},${d.body}) returning id`,
-  ),
+route(
+  "POST feedback",
+  z.strictObject({
+    body,
+    category: z
+      .enum([
+        "Ошибка",
+        "Предложение",
+        "Интерфейс",
+        "Поиск",
+        "Заявка",
+        "Отзыв",
+        "Другое",
+        "",
+      ])
+      .optional(),
+  }),
+  async (d, u) =>
+    one(
+      sql`insert into feedback(uid,body,category) values(${u.id},${d.body},${d.category || "Другое"}) returning id`,
+    ),
 );
 route("GET feedback", pages, async (f, u) =>
   query(
-    sql`select id,body,response,created from feedback where uid=${u.id} order by created desc,id limit 20 offset ${f.page * 20}`,
+    sql`select id,body,response,created,category,closed,(select jsonb_agg(jsonb_build_object('staff',staff,'body',t.body) order by t.id) from ticket_reply t where t.ticket=f.id) replies from feedback f where uid=${u.id} order by created desc,id limit 20 offset ${f.page * 20}`,
   ),
 );
 route(
@@ -63,7 +80,7 @@ route(
   pages,
   async (f) =>
     query(
-      sql`select id,body,created from feedback where response is null order by created,id limit 20 offset ${f.page * 20}`,
+      sql`select id,body,created,category,response,closed,(select jsonb_agg(jsonb_build_object('staff',staff,'body',t.body) order by t.id) from ticket_reply t where t.ticket=f.id) replies from feedback f where not closed order by (response is not null),created,id limit 20 offset ${f.page * 20}`,
     ),
   "admin",
 );
@@ -72,10 +89,13 @@ route(
   z.strictObject({ id, body }),
   async (d, u) => {
     const f = await one(
-      sql`update feedback set response=${d.body} where id=${d.id} and response is null returning uid`,
+      sql`update feedback set response=${d.body} where id=${d.id} and response is null and not closed returning uid`,
     );
     await query(
       sql`insert into audit(actor,target,action,reason) values(${u.id},${d.id},'Обратная связь','Отправлен ответ')`,
+    );
+    await query(
+      sql`insert into ticket_reply(ticket,staff,body) values(${d.id},true,${d.body})`,
     );
     await notify([f.uid], "Ответ поддержки", "/blocks");
   },
@@ -112,3 +132,18 @@ route(
     );
   },
 );
+
+route("POST feedback/add", z.strictObject({ id, body }), async (d, u) => {
+  await one(
+    sql`update feedback set response=null where id=${d.id} and uid=${u.id} and not closed returning id`,
+  );
+  await query(
+    sql`insert into ticket_reply(ticket,staff,body) values(${d.id},false,${d.body})`,
+  );
+});
+route("POST feedback/close", byId, async (d, u) => {
+  const t = await one(
+    sql`update feedback set closed=true where id=${d.id} and (uid=${u.id} or ${u.role === "admin"}) and not closed returning uid`,
+  );
+  if (t.uid !== u.id) await notify([t.uid], "Обращение закрыто", "/blocks");
+});

@@ -74,11 +74,38 @@ export function Settings() {
         </div>
       </details>
       <details>
+        <summary>Мои жалобы</summary>
+        <List
+          path="reports"
+          render={(x) => (
+            <p>
+              {x.kind} · {x.state} · {x.reason}
+            </p>
+          )}
+        />
+      </details>
+      <details>
         <summary>Обратная связь</summary>
         <div className="stack">
           <Form
             path="feedback"
-            fields={[["body", "Сообщение местной поддержке", "textarea"]]}
+            fields={[
+              [
+                "category",
+                "Тема",
+                [
+                  "Ошибка",
+                  "Предложение",
+                  "Интерфейс",
+                  "Поиск",
+                  "Заявка",
+                  "Отзыв",
+                  "Другое",
+                ],
+                true,
+              ],
+              ["body", "Сообщение местной поддержке", "textarea"],
+            ]}
             title="Отправить обращение"
           />
           <List
@@ -86,7 +113,32 @@ export function Settings() {
             render={(f) => (
               <>
                 <p>{f.body}</p>
-                <p>{f.response || "Ожидает ответа"}</p>
+                <strong>
+                  {f.category} ·{" "}
+                  {f.closed
+                    ? "Закрыто"
+                    : f.response
+                      ? "Получен ответ"
+                      : "Ожидает ответа"}
+                </strong>
+                {f.replies?.map((r: Data, i: number) => (
+                  <p key={i}>
+                    {r.staff ? "Поддержка" : "Вы"} · {r.body}
+                  </p>
+                ))}
+                {!f.closed && (
+                  <>
+                    <Form
+                      path="feedback/add"
+                      extra={{ id: f.id }}
+                      fields={[["body", "Уточнение", "textarea"]]}
+                      title="Дополнить обращение"
+                    />
+                    <Act path="feedback/close" data={{ id: f.id }}>
+                      Закрыть обращение
+                    </Act>
+                  </>
+                )}
               </>
             )}
           />

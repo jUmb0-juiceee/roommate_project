@@ -24,7 +24,8 @@ route(
       const m = await one(
         sql`select cid,body,uid from message where id=${d.target}`,
       );
-      await chat(u.id, m.cid);
+      const reader = await chat(u.id, m.cid);
+      check(d.target > reader.floor_id, "Нет доступа", 404);
       check(m.uid !== u.id);
       context = m.uid + " · " + m.body;
     } else {
@@ -189,7 +190,7 @@ route(
       sql`update listing set state='Архив',title='Снято',photos='{}',details='{}',reason=null where owner=${u.id}`,
     );
     await query(
-      sql`update message set body='Сообщение удалено',attachment=null where uid=${u.id}`,
+      sql`update message set removed=true,body='Сообщение удалено',attachment=null where uid=${u.id}`,
     );
     await query(
       sql`update request set details=jsonb_build_object('intro','Удалённый участник','monthly',details->'monthly') where uid=${u.id}`,
@@ -201,6 +202,10 @@ route(
       sql`delete from saved where uid=${u.id} and (gid is null or url is not null)`,
     );
     await query(sql`delete from search where uid=${u.id}`);
+    await query(sql`delete from reaction where uid=${u.id}`);
+    await query(
+      sql`update reader set draft='',bookmark=null where uid=${u.id}`,
+    );
     await query(sql`delete from feedback where uid=${u.id}`);
     await query(sql`delete from notice where uid=${u.id}`);
     await query(sql`delete from blocked where src=${u.id} or dst=${u.id}`);
@@ -226,4 +231,10 @@ route(
     );
   },
   "staff",
+);
+
+route("GET reports", z.strictObject({ page }), async (d, u) =>
+  query(
+    sql`select id,reason,kind,created,state from report where uid=${u.id} order by created desc,id limit 20 offset ${20 * d.page}`,
+  ),
 );

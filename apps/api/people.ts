@@ -258,7 +258,7 @@ route("POST block", byId, async ({ id }, u) => {
 const permitted = (uid: string) =>
   sql`not exists(select from reader other join barriers b on b.dst=other.uid and b.src=${uid} where other.cid=c.id)`;
 const chats = (uid: string) =>
-  sql`select c.id,kind,closed,a,b,r.pos,r.floor_id,r.archived,r.muted,(select name from account where id=case when a=${uid} then b else a end) name from chat c join reader r on c.id=r.cid where r.uid=${uid} and ${permitted(uid)}`;
+  sql`select c.id,kind,closed,a,b,r.pos,r.floor_id,r.archived,r.muted,r.pinned,(select name from account where id=case when a=${uid} then b else a end) name from chat c join reader r on c.id=r.cid where r.uid=${uid} and ${permitted(uid)}`;
 export async function chat(uid: string, cid: string) {
   return one(sql`${chats(uid)} and c.id=${cid}`);
 }
@@ -276,7 +276,7 @@ route(
   }),
   async (f, u) =>
     query(
-      sql`select t.*,m.body,(select count(*)::int from message where cid=t.id and id>t.floor_id and not removed and id>pos and uid<>${u.id}) unread from (${chats(u.id)}) t left join lateral(select body,created from message where cid=t.id and id>t.floor_id order by id desc limit 1)m on true where t.archived=${!!f.archive} ${f.q ? sql`and exists(select from message where cid=t.id and id>t.floor_id and not removed and body ilike ${"%" + f.q + "%"})` : sql``} order by m.created desc nulls last,t.id limit 20 offset ${f.page * 20}`,
+      sql`select t.*,m.body,(select count(*)::int from message where cid=t.id and id>t.floor_id and not removed and id>pos and uid<>${u.id}) unread from (${chats(u.id)}) t left join lateral(select body,created from message where cid=t.id and id>t.floor_id order by id desc limit 1)m on true where t.archived=${!!f.archive} ${f.q ? sql`and exists(select from message where cid=t.id and id>t.floor_id and not removed and body ilike ${"%" + f.q + "%"})` : sql``} order by t.pinned desc,m.created desc nulls last,t.id limit 20 offset ${f.page * 20}`,
     ),
 );
 const cursor = z.coerce.number().int().nonnegative();
@@ -285,8 +285,11 @@ route(
   z.strictObject({ id, after: cursor.optional(), before: cursor.optional() }),
   async (f, u) => {
     const c = await chat(u.id, f.id);
+    c.mark = await first(
+      sql`select m.id,m.body from reader r join message m on m.id=r.bookmark and m.cid=r.cid and m.id>r.floor_id where r.cid=${f.id} and r.uid=${u.id} and not removed`,
+    );
     const rows = await query(
-      sql`select m.id,m.body,m.attachment,m.uid,a.name,m.created,m.edited,m.removed,(select left(parent.body,160) from message parent where parent.id=m.reply and parent.cid=m.cid and parent.id>${c.floor_id}) quote from message m join account a on m.uid=a.id where cid=${f.id} and m.id>${Math.max(f.after || 0, c.floor_id)} and m.id<${f.before || 2147483647} order by m.id ${f.after ? sql`asc` : sql`desc`} limit 40`,
+      sql`select m.id,m.body,m.attachment,m.uid,a.name,m.created,m.edited,m.removed,case when not m.removed then (select jsonb_agg(jsonb_build_object('icon',icon,'mine',uid=${u.id})) from reaction where mid=m.id) end reactions,(select left(parent.body,160) from message parent where parent.id=m.reply and parent.cid=m.cid and parent.id>${c.floor_id}) quote from message m join account a on m.uid=a.id where cid=${f.id} and m.id>${Math.max(f.after || 0, c.floor_id)} and m.id<${f.before || 2147483647} order by m.id ${f.after ? sql`asc` : sql`desc`} limit 40`,
     );
     return { chat: c, rows: f.after ? rows : rows.reverse() };
   },
@@ -303,6 +306,9 @@ route(
   async ({ id, body, attachment, nonce, reply }, u) => {
     const c = await chat(u.id, id);
     check(!c.closed);
+    await query(
+      sql`update reader set draft='' where cid=${id} and uid=${u.id} and draft=${body}`,
+    );
     if (reply)
       await one(
         sql`select id from message where cid=${id} and id=${reply} and id>${c.floor_id} and not removed`,
@@ -337,10 +343,25 @@ route(
     );
   },
 );
-route("GET notifications", z.strictObject({ page }), async (f, u) =>
-  query(
-    sql`select id,body,path,seen,created from notice where uid=${u.id} order by id desc limit 20 offset ${20 * f.page}`,
-  ),
+route(
+  "GET notifications",
+  z.strictObject({
+    page,
+    category: z
+      .enum([
+        "messages",
+        "group",
+        "applications",
+        "people",
+        "housing",
+        "unread",
+      ])
+      .optional(),
+  }),
+  async (f, u) =>
+    query(
+      sql`select id,body,path,seen,created from notice where uid=${u.id} ${f.category === "unread" ? sql`and not seen` : f.category ? sql`and path like ${"/" + f.category + "%"}` : sql``} order by id desc limit 20 offset ${20 * f.page}`,
+    ),
 );
 route(
   "POST notifications/read",
@@ -383,13 +404,14 @@ route(
   "POST conversations/options",
   z.strictObject({
     id,
+    pinned: z.boolean().optional(),
     archived: z.boolean().optional(),
     muted: z.boolean().optional(),
   }),
   async (d, u) => {
     await chat(u.id, d.id);
     return one(
-      sql`update reader set archived=coalesce(${d.archived ?? null}::boolean,archived),muted=coalesce(${d.muted ?? null}::boolean,muted) where uid=${u.id} and cid=${d.id} returning cid`,
+      sql`update reader set pinned=coalesce(${d.pinned ?? null}::boolean,pinned),archived=coalesce(${d.archived ?? null}::boolean,archived),muted=coalesce(${d.muted ?? null}::boolean,muted) where uid=${u.id} and cid=${d.id} returning cid`,
     );
   },
 );
@@ -483,6 +505,52 @@ route(
     check(match(a, b));
     await query(
       sql`insert into candidate(uid,target,note) values(${u.id},${d.id},${d.note ?? ""}) on conflict(uid,target) do update set note=excluded.note`,
+    );
+  },
+);
+
+route("POST notifications/clear", empty, async (_, u) => {
+  await query(sql`delete from notice where uid=${u.id} and seen`);
+});
+route(
+  "POST messages/mark",
+  z.strictObject({
+    id,
+    mid: cursor,
+    icon: z.enum(["👍", "❤️", "✅", ""]).optional(),
+    clear: z.boolean().optional(),
+  }),
+  async (d, u) => {
+    const c = await chat(u.id, d.id);
+    check(!c.closed);
+    await one(
+      sql`select id from message where cid=${d.id} and id=${d.mid} and id>${c.floor_id} and not removed`,
+    );
+    if (d.icon === undefined)
+      await query(
+        sql`update reader set bookmark=${d.clear ? null : d.mid}::int where cid=${d.id} and uid=${u.id}`,
+      );
+    else if (d.icon)
+      await query(
+        sql`insert into reaction values(${d.mid}::int,${u.id},${d.icon}) on conflict(mid,uid) do update set icon=excluded.icon`,
+      );
+    else
+      await query(sql`delete from reaction where mid=${d.mid} and uid=${u.id}`);
+  },
+);
+route("GET draft", byId, async (d, u) => {
+  const c = await chat(u.id, d.id);
+  check(!c.closed);
+  return one(sql`select draft from reader where cid=${d.id} and uid=${u.id}`);
+});
+route(
+  "POST draft",
+  z.strictObject({ id, body: z.string().max(3000) }),
+  async (d, u) => {
+    const c = await chat(u.id, d.id);
+    check(!c.closed);
+    await query(
+      sql`update reader set draft=${d.body} where cid=${d.id} and uid=${u.id}`,
     );
   },
 );

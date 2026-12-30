@@ -51,6 +51,19 @@ test("settings, support and session invalidation", async ({
   ).toBe("В настройках");
   expect(
     (
+      await post(c.request, "feedback/add", { id: f.id, body: "Чужое" })
+    ).status(),
+  ).toBe(404);
+  await ok(a.request, "feedback/add", { id: f.id, body: "Спасибо" });
+  await ok(c.request, "feedback/close", { id: f.id });
+  expect(
+    (await post(a.request, "feedback/add", { id: f.id, body: "Ещё" })).status(),
+  ).toBe(404);
+  expect(
+    (await (await a.request.get("/api/v1/feedback")).json())[0].replies,
+  ).toHaveLength(2);
+  expect(
+    (
       await post(a.request, "account/delete", { password, confirm: "УДАЛИТЬ" })
     ).status(),
   ).toBe(403);

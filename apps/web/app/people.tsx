@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { Act, List, Data, Form, Fields, api, flash, Field } from "./ui";
-import { useAction } from "./ui";
+import { useAction, useData } from "./ui";
 import { Agenda } from "./workspace";
 import { Intro } from "./intro";
 import { Settings } from "./settings";
@@ -49,6 +49,7 @@ export function Block({ id }: { id: string }) {
   );
 }
 function Composer({ id, reply, reset }: Data) {
+  const draft = useData("draft?id=" + id);
   const nonce = useRef("");
   const [preview, image] = useState("");
   useEffect(
@@ -59,6 +60,7 @@ function Composer({ id, reply, reset }: Data) {
   );
   const send = useAction();
   const [busy, set] = useState(false);
+  if (!draft.data) return <p>{draft.error?.message || "Загрузка…"}</p>;
   return (
     <form
       onSubmit={async (e) => {
@@ -106,6 +108,7 @@ function Composer({ id, reply, reset }: Data) {
         Сообщение
         <textarea
           onChange={() => (nonce.current = "")}
+          defaultValue={draft.data.draft}
           name="body"
           maxLength={3000}
           required
@@ -127,6 +130,18 @@ function Composer({ id, reply, reset }: Data) {
           accept="image/png,image/jpeg,image/webp"
         />
       </label>
+      <button
+        type="button"
+        className="alt"
+        onClick={(e) =>
+          void send("draft", {
+            id,
+            body: new FormData(e.currentTarget.form!).get("body"),
+          })
+        }
+      >
+        Сохранить черновик
+      </button>
       <button disabled={busy}>{busy ? "Отправляем…" : "Отправить"}</button>
     </form>
   );
@@ -201,8 +216,19 @@ function Thread({ id, me }: Data) {
     <article className="narrow w-full">
       <a href="/messages">← Все диалоги</a>
       <h2>{c.name || c.kind}</h2>
+      {c.mark && (
+        <blockquote>
+          Моё закрепление · {c.mark.body}{" "}
+          <Act path="messages/mark" data={{ id, mid: c.mark.id, clear: true }}>
+            Снять
+          </Act>
+        </blockquote>
+      )}
       {other && !c.closed && <Intro key={id} id={id} me={me} />}
       <div className="row">
+        <Act path="conversations/options" data={{ id, pinned: !c.pinned }}>
+          {c.pinned ? "Открепить чат" : "Закрепить чат"}
+        </Act>
         <Act path="conversations/options" data={{ id, muted: !c.muted }}>
           {c.muted ? "Включить уведомления" : "Без уведомлений"}
         </Act>
@@ -274,11 +300,29 @@ function Thread({ id, me }: Data) {
               {m.name} · {new Date(m.created).toLocaleString("ru")}
             </small>
             <p>{m.body}</p>
+            {m.reactions?.map((r: Data, i: number) => (
+              <span key={i}>{r.icon}</span>
+            ))}
             {m.attachment && (
               <img alt="Вложение" src={"/api/v1/media?id=" + m.attachment} />
             )}
             {!m.removed && !c.closed && (
               <div className="row">
+                <details>
+                  <summary>Реакция и закрепление</summary>
+                  {["👍", "❤️", "✅", ""].map((icon) => (
+                    <Act
+                      key={icon}
+                      path="messages/mark"
+                      data={{ id, mid: m.id, icon }}
+                    >
+                      {icon || "Убрать реакцию"}
+                    </Act>
+                  ))}
+                  <Act path="messages/mark" data={{ id, mid: m.id }}>
+                    Закрепить для себя
+                  </Act>
+                </details>
                 <button className="alt" onClick={() => respond(m)}>
                   Ответить
                 </button>
@@ -318,7 +362,12 @@ function Thread({ id, me }: Data) {
               Ответ на «{reply.body.slice(0, 100)}» ×
             </button>
           )}
-          <Composer id={id} reply={reply} reset={() => respond(undefined)} />
+          <Composer
+            key={id}
+            id={id}
+            reply={reply}
+            reset={() => respond(undefined)}
+          />
         </>
       )}
       {other && (
@@ -430,9 +479,39 @@ export function People({ path, params, me, refData }: Data) {
       <>
         <h1>Уведомления</h1>
         <Agenda />
+        <nav>
+          <a href="/notifications">Все</a>
+          {[
+            "unread",
+            "messages",
+            "group",
+            "people",
+            "applications",
+            "housing",
+          ].map((k, i) => (
+            <a key={k} href={"/notifications?category=" + k}>
+              {
+                [
+                  "Непрочитанные",
+                  "Чаты",
+                  "Группа",
+                  "Соседи",
+                  "Заявки",
+                  "Жильё",
+                ][i]
+              }
+            </a>
+          ))}
+        </nav>
+        <Act
+          path="notifications/clear"
+          confirmText="Удалить все прочитанные уведомления?"
+        >
+          Очистить прочитанные
+        </Act>
         <Act path="notifications/read">Прочитать все</Act>
         <List
-          path="notifications"
+          path={"notifications?" + params}
           poll
           render={(x) => (
             <>

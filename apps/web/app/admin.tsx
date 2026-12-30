@@ -110,13 +110,25 @@ export function Admin({ params, me }: Data) {
         render={(x) =>
           tab === "feedback" ? (
             <>
-              <p>{x.body}</p>
-              <Form
-                path="admin/feedback"
-                fields={[["body", "Ответ", "textarea"]]}
-                title="Ответить"
-                extra={{ id: x.id }}
-              />
+              <p>
+                {x.category} · {x.body}
+              </p>
+              {x.replies?.map((r: Data, i: number) => (
+                <p key={i}>
+                  {r.staff ? "Поддержка" : "Пользователь"} · {r.body}
+                </p>
+              ))}
+              <Act path="feedback/close" data={{ id: x.id }}>
+                Закрыть обращение
+              </Act>
+              {!x.response && (
+                <Form
+                  path="admin/feedback"
+                  fields={[["body", "Ответ", "textarea"]]}
+                  title="Ответить"
+                  extra={{ id: x.id }}
+                />
+              )}
             </>
           ) : tab === "listings" ? (
             <Listing l={x} scope="admin" />
