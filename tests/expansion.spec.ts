@@ -171,7 +171,41 @@ test("team workspace isolates plans, hides ballots and balances exact cents", as
   expect(
     (await post(sender.request, "repayment/respond", confirm)).status(),
   ).toBe(403);
+  const createRoutine = async (kind: string) =>
+    ok(a.request, "routines", {
+      period: period.id,
+      kind,
+      title: "Интернет",
+      people: [x, y],
+      category: "Интернет",
+      amount: 100,
+      begins: "2099-01-31",
+      frequency: "Месяц",
+      nonce: crypto.randomUUID(),
+    });
+  const schedule = await createRoutine("Расходы"),
+    duty = await createRoutine("Обязанности");
+  const due = async (id: string) =>
+    (await (await a.request.get("/api/v1/occurrences?id=" + id)).json())[0];
+  const bill = await due(schedule.id),
+    chore = await due(duty.id);
+  const mark = { id: bill.id, version: 1, action: "Выполнено", amount: 101 };
+  expect((await post(b.request, "occurrence", mark)).ok()).toBeFalsy();
+  expect((await balance()).transfers[0].amount).toBe(1600);
+  const paid = await Promise.all(
+    [1, 2].map(() => post(a.request, "occurrence", mark)),
+  );
+  expect(paid.filter((x) => x.ok())).toHaveLength(1);
+  expect((await due(schedule.id)).amount).toBe(101);
+  await ok(a.request, "workspace/action", {
+    id: (await due(schedule.id)).item,
+    version: 1,
+    action: "Отменено",
+  });
   await ok(b.request, "groups/leave");
+  expect(
+    (await post(a.request, "occurrence", { ...mark, id: chore.id })).ok(),
+  ).toBeFalsy();
   await Promise.all(
     [1, 2].map(() => ok(recipient.request, "repayment/respond", confirm)),
   );

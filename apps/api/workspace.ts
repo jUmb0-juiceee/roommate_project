@@ -260,6 +260,7 @@ route("GET balance", empty, async (_, u) => {
 route("GET agenda", empty, async (_, u) =>
   query(sql`select * from (
  select w.id,w.kind,w.title,w.due::timestamp at time zone 'UTC' slot,'/group' path from work_item w join member m on m.gid=w.gid and m.uid=${u.id} join team t on t.id=m.gid and t.epoch=w.epoch join module f on f.name=w.kind and f.enabled where w.state in ('Открыто','В работе') and w.kind<>'Расходы' and w.due>=current_date
+ union all select o.id,r.kind,r.title,o.due::timestamp at time zone 'UTC','/group' from occurrence o join routine r on r.id=o.series join tenure t on t.id=r.period join module f on f.name=r.kind where f.enabled and t.ended is null and ${u.id}=any(t.people) and o.state='Запланировано' and o.due>=current_date
  union all select m.cid,'Знакомство',m.kind,m.slot,'/messages?id='||m.cid from meeting m join chat c on c.id=m.cid where ${u.id} in(c.a,c.b) and not c.closed and m.state='Подтверждено' and m.slot>=now() and exists(select from module where name='Знакомство' and enabled) and not exists(select from barriers where src=c.a and dst=c.b)
  union all select r.id,'Просмотр',l.title,r.slot,'/applications?id='||r.id from request r join listing l on l.id=r.lid where r.state='Просмотр подтверждён' and not r.done and r.slot>=now() and (l.owner=${u.id} or (${u.id}=any(r.participants) and (r.gid is null or exists(select from member where gid=r.gid and uid=${u.id}))))
  ) v order by slot,id limit 100`),

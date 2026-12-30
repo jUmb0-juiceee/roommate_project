@@ -1,3 +1,4 @@
+import { generate } from "./routines";
 import { atomic, query, sql, notify } from "./db";
 import { stopRequests } from "./groups";
 export function maintain() {
@@ -6,6 +7,7 @@ export function maintain() {
       sql`update account set state='Активна',resume_on=null,seen=now() where resume_on<=current_date and state='Пауза' and status='active'`,
     );
     await query(sql`delete from invite where expires<=now()`);
+    await generate();
     const tasks = await query(
       sql`update work_item w set reminded=true from team t,module f where t.id=w.gid and t.epoch=w.epoch and f.name=w.kind and f.enabled and w.kind<>'Расходы' and not w.reminded and w.state in ('Открыто','В работе') and w.due=current_date returning w.owner,w.participants`,
     );

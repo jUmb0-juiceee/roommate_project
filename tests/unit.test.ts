@@ -216,3 +216,11 @@ test("expense allocations conserve kopecks, including ties and large weights", (
       ),
     ).toBe(1000000000 - n);
 });
+
+import { nextDue } from "../apps/api/routines";
+test("recurrence keeps original month anchor", () => {
+  expect(nextDue("2028-01-31", "Месяц", 1)).toBe("2028-02-29");
+  expect(nextDue("2028-01-31", "Месяц", 2)).toBe("2028-03-31");
+  expect(nextDue("2028-02-29", "Год", 1)).toBe("2029-02-28");
+  expect(nextDue("2028-12-30", "Неделя", 1)).toBe("2029-01-06");
+});

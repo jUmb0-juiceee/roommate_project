@@ -1,3 +1,4 @@
+import { Routines } from "./routines";
 import { useState, useRef } from "react";
 import { useAction, useData, Data, Act } from "./ui";
 import { money } from "./workspace";
@@ -104,6 +105,13 @@ function Period({ t, g, me }: Data) {
       <h2>
         {t.ended ? "Архив" : "Текущий состав"} · №{t.epoch}
       </h2>
+      {modules.data
+        ?.filter(
+          (m) => m.enabled && ["Обязанности", "Расходы"].includes(m.name),
+        )
+        .map((m) => (
+          <Routines key={m.name} t={t} me={me} kind={m.name} />
+        ))}
       {ledger.error?.message}
       {l && (
         <>
