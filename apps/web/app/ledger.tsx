@@ -78,18 +78,13 @@ function Period({ t, g, me }: Data) {
     [archive, show] = useState(false);
   const modules = useData<Data[]>("modules", true),
     enabled = modules.data?.some((m) => m.name === "Расходы" && m.enabled);
-  const ledger = useData(
-    enabled ? "ledger?period=" + t.id + "&page=" + page : "",
-    true,
-  );
+  const ledger = useData("ledger?period=" + t.id + "&page=" + page, true);
   const journal = useData(
-    archive || enabled
-      ? "journal?period=" +
-          t.id +
-          "&page=" +
-          i +
-          (archive ? "&archive=1" : "&" + filter)
-      : "",
+    "journal?period=" +
+      t.id +
+      "&page=" +
+      i +
+      (archive ? "&archive=1" : "&" + filter),
     true,
   );
   const name = (id: string) => t.members.find((m: Data) => m.id === id)?.name;
@@ -112,6 +107,10 @@ function Period({ t, g, me }: Data) {
         .map((m) => (
           <Routines key={m.name} t={t} me={me} kind={m.name} />
         ))}
+      {!enabled && <p>Расходы доступны только для чтения</p>}
+      {modules.data?.some((m) => m.enabled && m.name === "Бюджет") && (
+        <Budget t={t} me={me} g={g} enabled={enabled} />
+      )}
       {ledger.error?.message}
       {l && (
         <>
@@ -133,7 +132,7 @@ function Period({ t, g, me }: Data) {
           {l.transfers.map((x: Data) => (
             <div key={x.from + x.to}>
               {name(x.from)} → {name(x.to)} · {money(x.amount)}
-              {me.id === x.from && <Pay t={t} x={x} name={name} />}
+              {enabled && me.id === x.from && <Pay t={t} x={x} name={name} />}
             </div>
           ))}
           <h3>Возмещения</h3>
@@ -141,7 +140,8 @@ function Period({ t, g, me }: Data) {
             <article key={x.id}>
               {new Date(x.created).toLocaleString("ru")} · {name(x.sender)} →{" "}
               {name(x.recipient)} · {money(x.amount)} · {x.state}
-              {x.state === "Ожидает" &&
+              {enabled &&
+                x.state === "Ожидает" &&
                 (me.id === x.sender
                   ? ["Отменено"]
                   : me.id === x.recipient
@@ -172,7 +172,7 @@ function Period({ t, g, me }: Data) {
           {archive ? "К расходам" : "Архив плана"}
         </button>
       )}
-      {enabled && !archive && (
+      {!archive && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -279,5 +279,112 @@ function Period({ t, g, me }: Data) {
       ))}
       {pages(i, turn, j?.rows.length || 0)}
     </section>
+  );
+}
+
+function Budget({ t, me, g, enabled }: Data) {
+  const [month, select] = useState(new Date().toISOString().slice(0, 7)),
+    send = useAction();
+  const q = useData(
+    month ? "budget?period=" + t.id + "&month=" + month : "",
+    true,
+  );
+  const data = q.data;
+  const actual = (key: string, category = "Все") =>
+    data?.actual.reduce(
+      (s: number, r: Data) =>
+        s + (category === "Все" || category === r.category ? r[key] : 0),
+      0,
+    );
+  return (
+    <details>
+      <summary>Бюджет на месяц</summary>
+      <label>
+        Месяц
+        <input
+          type="month"
+          value={month}
+          onChange={(e) => select(e.target.value)}
+        />
+      </label>
+      {q.error?.message}
+      {data && (
+        <>
+          <p>
+            Учтено {money(actual("total"))} · моя доля {money(actual("mine"))}
+          </p>
+          <p>
+            Ожидается по созданным срокам {money(data.planned.total)} · без
+            суммы {data.planned.unknown_count}
+          </p>
+          {data.actual.map((r: Data) => (
+            <p key={r.category}>
+              {r.category} · {money(r.total)} · мои {money(r.mine)}
+            </p>
+          ))}
+          {data.limits.map((x: Data) => {
+            const group = x.scope === "group",
+              used = actual(group ? "total" : "mine", x.category);
+            return (
+              <article key={x.scope + x.category}>
+                {group ? "Группа" : "Личный"} · {x.category} · {money(x.amount)}
+                <p>Осталось {money(x.amount - used)}</p>
+                <progress value={Math.min(used, x.amount)} max={x.amount} />
+                {used >= x.amount * 0.9 && (
+                  <strong>
+                    {used >= x.amount
+                      ? " Лимит исчерпан"
+                      : " Осталось не более 10%"}
+                  </strong>
+                )}
+              </article>
+            );
+          })}
+          {!t.ended && enabled && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget);
+                send("budget", {
+                  period: t.id,
+                  month,
+                  personal: f.get("scope") === "Личный",
+                  category: f.get("category"),
+                  amount: Math.round(Number(f.get("amount")) * 100),
+                });
+              }}
+            >
+              <label>
+                Лимит
+                <select name="scope">
+                  <option>Личный</option>
+                  {me.id === g.leader && <option>Группа</option>}
+                </select>
+              </label>
+              <label>
+                Категория
+                <select name="category">
+                  <option>Все</option>
+                  {categories.map((x) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Сумма, ₽ · 0 для удаления
+                <input
+                  name="amount"
+                  type="number"
+                  step=".01"
+                  min="0"
+                  required
+                />
+              </label>
+              <button>Сохранить лимит</button>
+            </form>
+          )}
+        </>
+      )}
+    </details>
   );
 }

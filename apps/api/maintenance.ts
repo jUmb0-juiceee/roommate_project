@@ -24,7 +24,7 @@ export function maintain() {
         p.gid ? "/group" : "/housing",
       );
     const tasks = await query(
-      sql`update work_item w set reminded=true from team t,module f where t.id=w.gid and t.epoch=w.epoch and f.name=w.kind and f.enabled and w.kind<>'Расходы' and not w.reminded and w.state in ('Открыто','В работе') and w.due=current_date returning w.owner,w.participants`,
+      sql`update work_item w set reminded=true from team t,module f where t.id=w.gid and t.epoch=w.epoch and f.name=w.kind and f.enabled and w.kind not in ('Расходы','Инвентарь') and not w.reminded and w.state in ('Открыто','В работе') and w.due=current_date returning w.owner,w.participants`,
     );
     for (const t of tasks)
       await notify(

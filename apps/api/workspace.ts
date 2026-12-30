@@ -9,6 +9,8 @@ const kind = z.enum([
   "Задачи",
   "Голосования",
   "Переезд",
+  "Инвентарь",
+  "Проблемы",
   "Покупки",
   "Обязанности",
   "Расходы",
@@ -94,6 +96,10 @@ route(
         sql`update work_item set category=${d.category},method=${d.method},shares=${shares}::int[] where id=${r.id}`,
       );
     }
+    if (["Инвентарь", "Проблемы"].includes(d.kind))
+      await query(
+        sql`update work_item set category=${d.category} where id=${r.id}`,
+      );
     await log(r.id, u.id, "Создано", members);
     return r;
   },
@@ -132,6 +138,9 @@ route(
       "Голос",
       "Комментарий",
       "В работе",
+      "Ремонт",
+      "Исправно",
+      "Архив",
       "Готово",
       "Завершено",
       "Отменено",
@@ -215,6 +224,8 @@ route(
             members.length === 1),
         "Спорную запись отменяет автор. Создайте исправленную.",
       );
+    else if (r.kind === "Инвентарь")
+      check(["Ремонт", "Исправно", "Архив"].includes(d.action));
     else
       check(
         !rule && !poll && ["В работе", "Готово", "Открыто"].includes(d.action),
@@ -226,17 +237,28 @@ route(
   },
 );
 export function balance(members: string[], rows: Row[]) {
-  const summary = members.map((uid) => ({ uid, paid: 0, share: 0, net: 0 }));
+  const summary = members.map((uid) => ({
+    uid,
+    paid: 0,
+    share: 0,
+    net: 0,
+    settled: 0,
+  }));
   for (const row of rows) {
     const payer = summary.find((x) => x.uid === row.owner)!;
     const amount = Number(row.amount),
       n = row.participants.length;
+    if (row.payment) {
+      payer.settled += amount;
+      summary.find((x) => x.uid === row.participants[0])!.settled -= amount;
+      continue;
+    }
     payer.paid += amount;
     for (const [i, uid] of row.participants.entries())
       summary.find((x) => x.uid === uid)!.share +=
         row.shares?.[i] ?? Math.floor(amount / n) + Number(i < amount % n);
   }
-  for (const s of summary) s.net = s.paid - s.share;
+  for (const s of summary) s.net = s.paid - s.share + s.settled;
   const pending = summary.map((x) => ({ ...x })),
     transfers = [];
   for (const a of pending)
@@ -252,14 +274,14 @@ export function balance(members: string[], rows: Row[]) {
 route("GET balance", empty, async (_, u) => {
   const { g, members } = await context(u.id, "Расходы");
   const rows = await query(
-    sql`select owner,participants,amount,shares from work_item where gid=${g.id} and epoch=${g.epoch}::int and kind='Расходы' and state='Открыто'
- union all select sender,array[recipient],amount,null from repayment r join tenure t on t.id=r.period where t.gid=${g.id} and t.epoch=${g.epoch}::int and state='Получено'`,
+    sql`select owner,participants,amount,shares,false payment from work_item where gid=${g.id} and epoch=${g.epoch}::int and kind='Расходы' and state='Открыто'
+ union all select sender,array[recipient],amount,null,true from repayment r join tenure t on t.id=r.period where t.gid=${g.id} and t.epoch=${g.epoch}::int and state='Получено'`,
   );
   return balance(members, rows);
 });
 route("GET agenda", empty, async (_, u) =>
   query(sql`select * from (
- select w.id,w.kind,w.title,w.due::timestamp at time zone 'UTC' slot,'/group' path from work_item w join member m on m.gid=w.gid and m.uid=${u.id} join team t on t.id=m.gid and t.epoch=w.epoch join module f on f.name=w.kind and f.enabled where w.state in ('Открыто','В работе') and w.kind<>'Расходы' and w.due>=current_date
+ select w.id,w.kind,w.title,w.due::timestamp at time zone 'UTC' slot,'/group' path from work_item w join member m on m.gid=w.gid and m.uid=${u.id} join team t on t.id=m.gid and t.epoch=w.epoch join module f on f.name=w.kind and f.enabled where w.state in ('Открыто','В работе') and w.kind not in ('Расходы','Инвентарь') and w.due>=current_date
  union all select s.id,'Жильё',coalesce(s.title,l.title),s.deadline::timestamp at time zone 'UTC',case when s.gid is null then '/housing' else '/group' end from saved s left join listing l on l.id=s.lid where s.deadline>=current_date and ((s.gid is null and s.uid=${u.id}) or exists(select from member where gid=s.gid and uid=${u.id}))
  union all select o.id,r.kind,r.title,o.due::timestamp at time zone 'UTC','/group' from occurrence o join routine r on r.id=o.series join tenure t on t.id=r.period join module f on f.name=r.kind where f.enabled and t.ended is null and ${u.id}=any(t.people) and o.state='Запланировано' and o.due>=current_date
  union all select m.cid,'Знакомство',m.kind,m.slot,'/messages?id='||m.cid from meeting m join chat c on c.id=m.cid where ${u.id} in(c.a,c.b) and not c.closed and m.state='Подтверждено' and m.slot>=now() and exists(select from module where name='Знакомство' and enabled) and not exists(select from barriers where src=c.a and dst=c.b)

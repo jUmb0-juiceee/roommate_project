@@ -147,6 +147,33 @@ test("team workspace isolates plans, hides ballots and balances exact cents", as
   const periods = async (p: typeof a) =>
     (await p.request.get("/api/v1/periods")).json();
   const [period, solo] = await periods(a);
+  const month = new Date().toISOString().slice(0, 7);
+  const limit = {
+    month,
+    period: period.id,
+    personal: true,
+    amount: 3000,
+    category: "Все",
+  };
+  await ok(a.request, "budget", limit);
+  expect(
+    (await post(b.request, "budget", { ...limit, personal: false })).status(),
+  ).toBe(403);
+  const budgetUrl = "/api/v1/budget?period=" + period.id + "&month=" + month;
+  expect((await (await a.request.get(budgetUrl)).json()).limits).toHaveLength(
+    1,
+  );
+  const report = await (await b.request.get(budgetUrl)).json();
+  expect(report.limits).toHaveLength(0);
+  expect(report.actual[0].mine).toBe(1600);
+  const fridge = await ok(a.request, "workspace", add("Инвентарь"));
+  await ok(b.request, "workspace/action", {
+    id: fridge.id,
+    version: 1,
+    action: "Ремонт",
+  });
+  expect((await list("Инвентарь"))[0].state).toBe("Ремонт");
+
   expect(await periods(b)).toHaveLength(1);
   expect(
     (

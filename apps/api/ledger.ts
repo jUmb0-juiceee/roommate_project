@@ -2,6 +2,7 @@ import { z } from "zod";
 import { route, id, page } from "./routes";
 import { query, one, first, sql, notify, check, Row } from "./db";
 import { enabled } from "./social";
+import { categories } from "../../packages/contracts/ledger";
 import { balance } from "./workspace";
 import { membership, roster } from "./groups";
 route("GET periods", z.strictObject({ page }), async (d, u) =>
@@ -16,12 +17,11 @@ async function scope(period: string, uid: string) {
 }
 async function totals(t: Row) {
   const rows =
-    await query(sql`select owner,participants,amount,shares from work_item where gid=${t.gid} and epoch=${t.epoch}::int and kind='Расходы' and state='Открыто'
- union all select sender,array[recipient],amount,null from repayment where period=${t.id} and state='Получено'`);
+    await query(sql`select owner,participants,amount,shares,false payment from work_item where gid=${t.gid} and epoch=${t.epoch}::int and kind='Расходы' and state='Открыто'
+ union all select sender,array[recipient],amount,null,true from repayment where period=${t.id} and state='Получено'`);
   return balance(t.people, rows);
 }
 route("GET ledger", z.strictObject({ period: id, page }), async (d, u) => {
-  await enabled("Расходы");
   const t = await scope(d.period, u.id);
   return {
     ...(await totals(t)),
@@ -118,9 +118,8 @@ route(
   }),
   async (d, u) => {
     const t = await scope(d.period, u.id);
-    if (!d.archive) await enabled("Расходы");
-    else check(t.ended);
-    const cond = sql`w.gid=${t.gid} and w.epoch=${t.epoch}::int and ${d.archive ? sql`w.kind<>'Расходы'` : sql`w.kind='Расходы'`} and f.enabled and (${d.category}='' or category=${d.category}) and (${d.owner}='' or owner=${d.owner}) and (${d.person}='' or ${d.person}=any(participants)) and strpos(lower(title||' '||body),lower(${d.q}))>0 and coalesce(due,created::date) between coalesce(${d.start ?? null}::date,'-infinity') and coalesce(${d.end ?? null}::date,'infinity')`;
+    if (d.archive) check(t.ended);
+    const cond = sql`w.gid=${t.gid} and w.epoch=${t.epoch}::int and ${d.archive ? sql`w.kind<>'Расходы'` : sql`w.kind='Расходы'`} and (f.enabled or w.kind='Расходы') and (${d.category}='' or category=${d.category}) and (${d.owner}='' or owner=${d.owner}) and (${d.person}='' or ${d.person}=any(participants)) and strpos(lower(title||' '||body),lower(${d.q}))>0 and coalesce(due,created::date) between coalesce(${d.start ?? null}::date,'-infinity') and coalesce(${d.end ?? null}::date,'infinity')`;
     const rows = await query(
       sql`select w.id,w.kind,title,body,owner,author,due::text,created,category,amount::int,method,shares,participants,state,origin,case when nonce like 'purchase:%' then substr(nonce,10) end purchase from work_item w join module f on f.name=w.kind where ${cond} order by ${d.sort === "Сумма" ? sql`amount desc,` : sql``} coalesce(w.due,w.created::date) desc,w.id limit 20 offset ${20 * d.page}`,
     );
@@ -152,5 +151,52 @@ route(
       "Новая запись в плане группы",
       "/group",
     );
+  },
+);
+
+const month = z.string().regex(/^(20|21)[0-9]{2}-(0[1-9]|1[0-2])$/);
+route("GET budget", z.strictObject({ period: id, month }), async (d, u) => {
+  await enabled("Бюджет");
+  const t = await scope(d.period, u.id),
+    start = d.month + "-01";
+  const limits = await query(
+    sql`select scope,category,amount from spending_limit where period=${t.id} and month_start=${start}::date and scope in ('group',${u.id})`,
+  );
+  const actual = await query(
+    sql`select category,sum(amount)::float total,sum(case when ${u.id}=any(participants) then coalesce(shares[array_position(participants,${u.id})],amount/cardinality(participants)+(array_position(participants,${u.id})<=amount%cardinality(participants))::int) else 0 end)::float mine from work_item where gid=${t.gid} and epoch=${t.epoch}::int and kind='Расходы' and state='Открыто' and due>=${start}::date and due<${start}::date+interval '1 month' group by category`,
+  );
+  const planned = await one(
+    sql`select coalesce(sum(o.amount),0)::float total,count(*) filter(where o.amount=0)::int unknown_count from occurrence o join routine r on r.id=o.series where r.period=${t.id} and r.kind='Расходы' and o.state='Запланировано' and o.due>=${start}::date and o.due<${start}::date+interval '1 month'`,
+  );
+  return { limits, actual, planned };
+});
+route(
+  "POST budget",
+  z.strictObject({
+    period: id,
+    month,
+    personal: z.boolean(),
+    category: z.union([z.literal("Все"), z.enum(categories)]),
+    amount: z.number().int().min(0).max(1e9),
+  }),
+  async (d, u) => {
+    await enabled("Бюджет");
+    await enabled("Расходы");
+    const t = await scope(d.period, u.id);
+    check(
+      !t.ended && (d.personal || (await membership(u.id)).leader === u.id),
+      "Только личный лимит или лидер текущей группы",
+      403,
+    );
+    const who = d.personal ? u.id : "group",
+      start = d.month + "-01";
+    if (d.amount)
+      await query(
+        sql`insert into spending_limit values(${t.id},${who},${start}::date,${d.category},${d.amount}::int) on conflict(period,scope,month_start,category) do update set amount=excluded.amount`,
+      );
+    else
+      await query(
+        sql`delete from spending_limit where period=${t.id} and scope=${who} and month_start=${start}::date and category=${d.category}`,
+      );
   },
 );

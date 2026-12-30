@@ -11,10 +11,15 @@ route("GET modules", empty, async () =>
 route(
   "POST admin/modules",
   z.strictObject({ name: z.string().max(40), enabled: z.boolean() }),
-  async (d) =>
-    one(
+  async (d, u) => {
+    const r = await one(
       sql`update module set enabled=${d.enabled} where name=${d.name} returning name`,
-    ),
+    );
+    await query(
+      sql`insert into audit(actor,target,action,reason) values(${u.id},${d.name},'Модуль',${d.enabled ? "Включён" : "Отключён"})`,
+    );
+    return r;
+  },
   "admin",
 );
 async function pair(cid: string, uid: string) {

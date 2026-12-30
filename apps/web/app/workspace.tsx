@@ -4,6 +4,8 @@ import { categories, modes } from "../../../packages/contracts/ledger";
 export const money = (n: number) =>
   (n / 100).toLocaleString("ru", { minimumFractionDigits: 2 }) + " ₽";
 const ideas: Record<string, string[]> = {
+  Инвентарь: ["Стол", "Холодильник", "Инструменты"],
+  Проблемы: ["Протечка", "Нет интернета", "Ремонт"],
   Задачи: [
     "Найти жильё",
     "Уточнить условия",
@@ -85,7 +87,13 @@ function Create({ g, me, kind, defaults = {}, done }: Data) {
     [busy, set] = useState(false);
   const poll = kind === "Голосования",
     expense = kind === "Расходы",
-    budget = ["Расходы", "Покупки", "Переезд"].includes(kind);
+    budget = [
+      "Расходы",
+      "Покупки",
+      "Переезд",
+      "Инвентарь",
+      "Проблемы",
+    ].includes(kind);
   return (
     <form
       onSubmit={async (e) => {
@@ -105,6 +113,7 @@ function Create({ g, me, kind, defaults = {}, done }: Data) {
             title: f.get("title"),
             body: f.get("body"),
             priority: f.get("priority"),
+            category: f.get("category") || undefined,
             due: f.get("due") || undefined,
             owner: f.get("owner") || undefined,
             amount: Math.round(Number(amount) * 100),
@@ -161,7 +170,11 @@ function Create({ g, me, kind, defaults = {}, done }: Data) {
       </label>
       <div className="fields">
         <label>
-          {expense ? "Кто оплатил" : "Ответственный"}
+          {expense
+            ? "Кто оплатил"
+            : kind === "Инвентарь"
+              ? "Владелец со слов группы"
+              : "Ответственный"}
           <select
             name="owner"
             defaultValue={expense ? me.id : ""}
@@ -176,7 +189,11 @@ function Create({ g, me, kind, defaults = {}, done }: Data) {
           </select>
         </label>
         <label>
-          {expense ? "Дата расхода" : "Срок включительно, UTC"}
+          {expense
+            ? "Дата расхода"
+            : kind === "Инвентарь"
+              ? "Приобретено"
+              : "Срок включительно, UTC"}
           <input
             name="due"
             required={expense}
@@ -192,6 +209,21 @@ function Create({ g, me, kind, defaults = {}, done }: Data) {
             <option>Позже</option>
           </select>
         </label>
+        {["Инвентарь", "Проблемы"].includes(kind) && (
+          <label>
+            Категория
+            <select name="category">
+              {categories.map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {kind === "Инвентарь" && (
+          <small>
+            Организационный учёт. Запись не подтверждает право собственности.
+          </small>
+        )}
         {budget && (
           <label>
             {expense ? "Сумма" : "Оценка"}, ₽
@@ -319,10 +351,18 @@ function Section({ g, kind, me }: Data) {
                 {r.priority} · {r.state} · {r.due || "Без срока"}
               </small>
               <h3>{r.title}</h3>
+              {["Инвентарь", "Проблемы"].includes(kind) && (
+                <small>{r.category}</small>
+              )}
               <p>{r.body}</p>
               <p>
                 Автор · {name(r.author)} ·{" "}
-                {expense ? "Оплатил" : "Ответственный"} · {name(r.owner)}
+                {expense
+                  ? "Оплатил"
+                  : kind === "Инвентарь"
+                    ? "Владелец"
+                    : "Ответственный"}{" "}
+                · {name(r.owner)}
               </p>
               {!!r.amount && (
                 <p>
@@ -360,7 +400,10 @@ function Section({ g, kind, me }: Data) {
                   {!expense &&
                     !rule &&
                     !poll &&
-                    ["В работе", "Готово", "Открыто"]
+                    (kind === "Инвентарь"
+                      ? ["Исправно", "Ремонт", "Архив"]
+                      : ["В работе", "Готово", "Открыто"]
+                    )
                       .filter((x) => x !== r.state)
                       .map((a) => action(a))}
                   {kind === "Покупки" &&
