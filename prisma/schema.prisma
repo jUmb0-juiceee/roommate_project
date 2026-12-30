@@ -9,57 +9,72 @@ datasource db {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model account {
-  id                                String           @id @default(dbgenerated("(gen_random_uuid())::text"))
-  email                             String           @unique
-  hash                              String
-  name                              String
-  role                              String           @default("user")
-  status                            String           @default("active")
-  created                           DateTime         @default(now()) @db.Timestamptz(6)
-  terms                             Int              @default(1)
-  seen                              DateTime         @default(now()) @db.Timestamptz(6)
-  state                             String           @default("Черновик")
-  city                              String?
-  budget                            Int?
-  startdate                         DateTime?        @db.Date
-  enddate                           DateTime?        @db.Date
-  districts                         String[]         @default([])
-  profile                           Json             @default("{}")
-  avatar                            String?
-  muted                             String[]         @default([])
-  asset_account_avatarToasset       asset?           @relation("account_avatarToasset", fields: [avatar], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  city_account_cityTocity           city?            @relation("account_cityTocity", fields: [city], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  activity                          activity[]
-  asset_asset_uidToaccount          asset[]          @relation("asset_uidToaccount")
-  audit                             audit[]
-  blocked_blocked_dstToaccount      blocked[]        @relation("blocked_dstToaccount")
-  blocked_blocked_srcToaccount      blocked[]        @relation("blocked_srcToaccount")
-  candidate_hit                     candidate_hit[]
-  chat_chat_aToaccount              chat[]           @relation("chat_aToaccount")
-  chat_chat_bToaccount              chat[]           @relation("chat_bToaccount")
-  discussion                        discussion[]
-  event                             event[]
-  feedback                          feedback[]
-  interest_interest_dstToaccount    interest[]       @relation("interest_dstToaccount")
-  interest_interest_srcToaccount    interest[]       @relation("interest_srcToaccount")
-  invite                            invite[]
-  listing                           listing[]
-  listing_import                    listing_import[]
-  member                            member?
-  message                           message[]
-  notice                            notice[]
-  reader                            reader[]
-  report_report_assignedToaccount   report[]         @relation("report_assignedToaccount")
-  report                            report[]
-  request_request_proposerToaccount request[]        @relation("request_proposerToaccount")
-  request_request_uidToaccount      request[]        @relation("request_uidToaccount")
-  request_action                    request_action[]
-  saved                             saved[]
-  search                            search[]
-  session                           session[]
-  team                              team[]
-  visit_check                       visit_check[]
-  vote                              vote[]
+  id                                  String           @id @default(dbgenerated("(gen_random_uuid())::text"))
+  email                               String           @unique
+  hash                                String
+  name                                String
+  role                                String           @default("user")
+  status                              String           @default("active")
+  created                             DateTime         @default(now()) @db.Timestamptz(6)
+  terms                               Int              @default(1)
+  seen                                DateTime         @default(now()) @db.Timestamptz(6)
+  state                               String           @default("Черновик")
+  city                                String?
+  budget                              Int?
+  startdate                           DateTime?        @db.Date
+  enddate                             DateTime?        @db.Date
+  districts                           String[]         @default([])
+  profile                             Json             @default("{}")
+  avatar                              String?
+  muted                               String[]         @default([])
+  resume_on                           DateTime?        @db.Date
+  asset_account_avatarToasset         asset?           @relation("account_avatarToasset", fields: [avatar], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  city_account_cityTocity             city?            @relation("account_cityTocity", fields: [city], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  activity                            activity[]
+  asset_asset_uidToaccount            asset[]          @relation("asset_uidToaccount")
+  audit                               audit[]
+  ballot                              ballot[]
+  blocked_blocked_dstToaccount        blocked[]        @relation("blocked_dstToaccount")
+  blocked_blocked_srcToaccount        blocked[]        @relation("blocked_srcToaccount")
+  candidate_candidate_targetToaccount candidate[]      @relation("candidate_targetToaccount")
+  candidate_candidate_uidToaccount    candidate[]      @relation("candidate_uidToaccount")
+  candidate_hit                       candidate_hit[]
+  chat_chat_aToaccount                chat[]           @relation("chat_aToaccount")
+  chat_chat_bToaccount                chat[]           @relation("chat_bToaccount")
+  discussion                          discussion[]
+  event                               event[]
+  feedback                            feedback[]
+  import_log                          import_log[]
+  interest_interest_dstToaccount      interest[]       @relation("interest_dstToaccount")
+  interest_interest_srcToaccount      interest[]       @relation("interest_srcToaccount")
+  introduction                        introduction[]
+  invite                              invite[]
+  listing                             listing[]
+  listing_import                      listing_import[]
+  listing_view                        listing_view[]
+  meeting                             meeting[]
+  member                              member?
+  message                             message[]
+  milestone                           milestone[]
+  notice                              notice[]
+  reaction                            reaction[]
+  reader                              reader[]
+  report_report_assignedToaccount     report[]         @relation("report_assignedToaccount")
+  report                              report[]
+  request_request_proposerToaccount   request[]        @relation("request_proposerToaccount")
+  request_request_uidToaccount        request[]        @relation("request_uidToaccount")
+  request_action                      request_action[]
+  request_note                        request_note[]
+  saved                               saved[]
+  saved_label                         saved_label[]
+  search                              search[]
+  session                             session[]
+  team                                team[]
+  visit_check                         visit_check[]
+  vote                                vote[]
+  work_item_work_item_authorToaccount work_item[]      @relation("work_item_authorToaccount")
+  work_item_work_item_ownerToaccount  work_item[]      @relation("work_item_ownerToaccount")
+  work_log                            work_log[]
 
   @@index([city, state, budget, startdate, enddate], map: "discovery")
 }
@@ -96,14 +111,16 @@ model blocked {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model chat {
-  id                      String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  id                      String         @id @default(dbgenerated("(gen_random_uuid())::text"))
   kind                    String
   a                       String?
   b                       String?
-  closed                  Boolean?  @default(false)
-  created                 DateTime? @default(now()) @db.Timestamptz(6)
-  account_chat_aToaccount account?  @relation("chat_aToaccount", fields: [a], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  account_chat_bToaccount account?  @relation("chat_bToaccount", fields: [b], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  closed                  Boolean?       @default(false)
+  created                 DateTime?      @default(now()) @db.Timestamptz(6)
+  account_chat_aToaccount account?       @relation("chat_aToaccount", fields: [a], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  account_chat_bToaccount account?       @relation("chat_bToaccount", fields: [b], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  introduction            introduction[]
+  meeting                 meeting?
   message                 message[]
   reader                  reader[]
   request                 request?
@@ -146,6 +163,7 @@ model invite {
   gid     String
   uid     String
   expires DateTime @db.Timestamptz(6)
+  ready   Boolean  @default(true)
   team    team     @relation(fields: [gid], references: [id], onDelete: NoAction, onUpdate: NoAction)
   account account  @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
@@ -154,7 +172,7 @@ model invite {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model listing {
-  id                      String          @id @default(dbgenerated("(gen_random_uuid())::text"))
+  id                      String            @id @default(dbgenerated("(gen_random_uuid())::text"))
   owner                   String
   city                    String
   district                String
@@ -162,17 +180,19 @@ model listing {
   kind                    String
   rent                    Int
   capacity                Int
-  available               DateTime        @db.Date
+  available               DateTime          @db.Date
   details                 Json
-  photos                  String[]        @default([])
-  state                   String?         @default("Черновик")
-  revision                Int             @default(1)
+  photos                  String[]          @default([])
+  state                   String?           @default("Черновик")
+  revision                Int               @default(1)
   reason                  String?
-  updated                 DateTime?       @default(now()) @db.Timestamptz(6)
-  expires                 DateTime?       @db.Timestamptz(6)
-  city_listing_cityTocity city            @relation("listing_cityTocity", fields: [city], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  account                 account         @relation(fields: [owner], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  updated                 DateTime?         @default(now()) @db.Timestamptz(6)
+  expires                 DateTime?         @db.Timestamptz(6)
+  city_listing_cityTocity city              @relation("listing_cityTocity", fields: [city], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  account                 account           @relation(fields: [owner], references: [id], onDelete: NoAction, onUpdate: NoAction)
   listing_import          listing_import?
+  listing_view            listing_view[]
+  published_price         published_price[]
   renewal                 renewal[]
   request                 request[]
   saved                   saved[]
@@ -185,31 +205,34 @@ model listing {
 }
 
 model member {
-  uid     String    @id
-  gid     String
-  joined  DateTime? @default(now()) @db.Timestamptz(6)
-  team    team      @relation(fields: [gid], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  account account   @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  uid       String    @id
+  gid       String
+  joined    DateTime? @default(now()) @db.Timestamptz(6)
+  leaves_on DateTime? @db.Date
+  team      team      @relation(fields: [gid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  account   account   @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([gid], map: "members")
 }
 
 model message {
-  id            Int       @id @default(autoincrement())
+  id            Int        @id @default(autoincrement())
   cid           String
   uid           String
   body          String
-  created       DateTime? @default(now()) @db.Timestamptz(6)
-  attachment    String?   @unique
-  edited        DateTime? @db.Timestamptz(6)
-  removed       Boolean   @default(false)
+  created       DateTime?  @default(now()) @db.Timestamptz(6)
+  attachment    String?    @unique
+  edited        DateTime?  @db.Timestamptz(6)
+  removed       Boolean    @default(false)
   reply         Int?
   nonce         String?
-  asset         asset?    @relation(fields: [attachment], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  chat          chat      @relation(fields: [cid], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  message       message?  @relation("messageTomessage", fields: [reply], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  other_message message[] @relation("messageTomessage")
-  account       account   @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  asset         asset?     @relation(fields: [attachment], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  chat          chat       @relation(fields: [cid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  message       message?   @relation("messageTomessage", fields: [reply], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  other_message message[]  @relation("messageTomessage")
+  account       account    @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reaction      reaction[]
+  reader        reader[]
 
   @@unique([cid, uid, nonce], map: "message_nonce")
   @@index([cid, id], map: "history")
@@ -231,11 +254,16 @@ model notice {
 model reader {
   cid      String
   uid      String
-  pos      Int?    @default(0)
-  archived Boolean @default(false)
-  muted    Boolean @default(false)
-  chat     chat    @relation(fields: [cid], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  account  account @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  pos      Int?     @default(0)
+  archived Boolean  @default(false)
+  muted    Boolean  @default(false)
+  floor_id Int      @default(0)
+  pinned   Boolean  @default(false)
+  bookmark Int?
+  draft    String   @default("")
+  message  message? @relation(fields: [bookmark], references: [id], onUpdate: NoAction)
+  chat     chat     @relation(fields: [cid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  account  account  @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@id([cid, uid])
   @@index([uid, cid], map: "chat_list")
@@ -284,6 +312,7 @@ model request {
   account_request_proposerToaccount account?         @relation("request_proposerToaccount", fields: [proposer], references: [id], onDelete: NoAction, onUpdate: NoAction)
   account_request_uidToaccount      account          @relation("request_uidToaccount", fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
   request_action                    request_action[]
+  request_note                      request_note[]
   visit_check                       visit_check[]
 
   @@index([gid, uid, done], map: "outgoing")
@@ -292,23 +321,24 @@ model request {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model saved {
-  id         String       @id @default(dbgenerated("(gen_random_uuid())::text"))
-  uid        String
-  gid        String?
-  lid        String?
-  revision   Int?
-  url        String?
-  title      String?
-  price      Int?
-  note       String?
-  tracking   String?      @default("Сохранено")
-  created    DateTime     @default(now()) @db.Timestamptz(6)
-  allocation allocation?
-  discussion discussion[]
-  team       team?        @relation(fields: [gid], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  listing    listing?     @relation(fields: [lid], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  account    account      @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  vote       vote[]
+  id          String        @id @default(dbgenerated("(gen_random_uuid())::text"))
+  uid         String
+  gid         String?
+  lid         String?
+  revision    Int?
+  url         String?
+  title       String?
+  price       Int?
+  note        String?
+  tracking    String?       @default("Сохранено")
+  created     DateTime      @default(now()) @db.Timestamptz(6)
+  allocation  allocation?
+  discussion  discussion[]
+  team        team?         @relation(fields: [gid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  listing     listing?      @relation(fields: [lid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  account     account       @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  saved_label saved_label[]
+  vote        vote[]
 
   @@index([gid, id], map: "saved_by_group")
   @@index([uid, id], map: "saved_by_user")
@@ -327,20 +357,23 @@ model session {
 }
 
 model team {
-  id         String     @id
+  id         String      @id
   leader     String?
-  revision   Int        @default(1)
+  revision   Int         @default(1)
   limits     Json?
-  agreed     String[]   @default([])
-  recruiting String[]   @default([])
+  agreed     String[]    @default([])
+  recruiting String[]    @default([])
+  epoch      Int         @default(1)
+  living     Boolean     @default(false)
   agreement  agreement?
   decision   decision[]
   invite     invite[]
   member     member[]
   request    request[]
   saved      saved[]
-  chat       chat       @relation(fields: [id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  account    account?   @relation(fields: [leader], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  chat       chat        @relation(fields: [id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  account    account?    @relation(fields: [leader], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  work_item  work_item[]
 }
 
 model vote {
@@ -365,12 +398,15 @@ model agreement {
 }
 
 model feedback {
-  id       String   @id @default(dbgenerated("(gen_random_uuid())::text"))
-  uid      String
-  body     String
-  response String?
-  created  DateTime @default(now()) @db.Timestamptz(6)
-  account  account  @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id           String         @id @default(dbgenerated("(gen_random_uuid())::text"))
+  uid          String
+  body         String
+  response     String?
+  created      DateTime       @default(now()) @db.Timestamptz(6)
+  category     String         @default("Другое")
+  closed       Boolean        @default(false)
+  account      account        @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ticket_reply ticket_reply[]
 
   @@index([uid, created], map: "feedback_inbox")
 }
@@ -496,4 +532,184 @@ model candidate_hit {
   search    search  @relation(fields: [sid], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([sid, candidate])
+}
+
+model ballot {
+  item      String
+  uid       String
+  choice    String
+  work_item work_item @relation(fields: [item], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  account   account   @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([item, uid])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model candidate {
+  uid                               String
+  target                            String
+  note                              String   @default("")
+  created                           DateTime @default(now()) @db.Timestamptz(6)
+  account_candidate_targetToaccount account  @relation("candidate_targetToaccount", fields: [target], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  account_candidate_uidToaccount    account  @relation("candidate_uidToaccount", fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([uid, target])
+}
+
+model demo_extension {
+  name String @id
+}
+
+model import_log {
+  id      Int      @id @default(autoincrement())
+  uid     String
+  created DateTime @default(now()) @db.Timestamptz(6)
+  reports Json
+  account account  @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model introduction {
+  cid     String
+  uid     String
+  answers Json
+  chat    chat    @relation(fields: [cid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  account account @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([cid, uid])
+}
+
+model listing_view {
+  lid     String
+  uid     String
+  visited DateTime @default(now()) @db.Timestamptz(6)
+  views   Int      @default(1)
+  listing listing  @relation(fields: [lid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  account account  @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([lid, uid])
+  @@index([uid, visited(sort: Desc)], map: "recent_listing")
+}
+
+model meeting {
+  cid      String   @id
+  proposer String
+  slot     DateTime @db.Timestamptz(6)
+  kind     String
+  state    String
+  version  Int      @default(1)
+  reminded Boolean  @default(false)
+  chat     chat     @relation(fields: [cid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  account  account  @relation(fields: [proposer], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model milestone {
+  uid     String
+  stage   String
+  created DateTime @default(now()) @db.Timestamptz(6)
+  account account  @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([uid, stage])
+}
+
+model module {
+  name      String      @id
+  enabled   Boolean     @default(true)
+  work_item work_item[]
+}
+
+model published_price {
+  lid      String
+  revision Int
+  rent     Int
+  created  DateTime @default(now()) @db.Timestamptz(6)
+  listing  listing  @relation(fields: [lid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([lid, revision])
+}
+
+model reaction {
+  mid     Int
+  uid     String
+  icon    String
+  message message @relation(fields: [mid], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  account account @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([mid, uid])
+}
+
+model request_note {
+  rid     String
+  uid     String
+  body    String
+  request request @relation(fields: [rid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  account account @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([rid, uid])
+}
+
+model saved_label {
+  sid     String
+  uid     String
+  folder  String
+  note    String
+  tags    String
+  saved   saved   @relation(fields: [sid], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  account account @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([sid, uid])
+}
+
+model ticket_reply {
+  id       Int      @id @default(autoincrement())
+  ticket   String
+  staff    Boolean
+  body     String
+  created  DateTime @default(now()) @db.Timestamptz(6)
+  feedback feedback @relation(fields: [ticket], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([ticket, id], map: "ticket_timeline")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model work_item {
+  id                                String     @id @default(dbgenerated("(gen_random_uuid())::text"))
+  gid                               String
+  epoch                             Int
+  author                            String
+  kind                              String
+  title                             String
+  body                              String
+  owner                             String?
+  due                               DateTime?  @db.Date
+  priority                          String
+  amount                            BigInt
+  options                           String[]   @default([])
+  participants                      String[]   @default([])
+  secret                            Boolean    @default(false)
+  state                             String     @default("Открыто")
+  version                           Int        @default(1)
+  created                           DateTime   @default(now()) @db.Timestamptz(6)
+  reminded                          Boolean    @default(false)
+  nonce                             String
+  ballot                            ballot[]
+  account_work_item_authorToaccount account    @relation("work_item_authorToaccount", fields: [author], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  team                              team       @relation(fields: [gid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  module                            module     @relation(fields: [kind], references: [name], onDelete: NoAction, onUpdate: NoAction)
+  account_work_item_ownerToaccount  account?   @relation("work_item_ownerToaccount", fields: [owner], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  work_log                          work_log[]
+
+  @@unique([author, nonce])
+  @@index([gid, epoch, kind, created(sort: Desc)], map: "work_by_team")
+}
+
+model work_log {
+  id        Int       @id @default(autoincrement())
+  item      String
+  actor     String
+  body      String
+  created   DateTime  @default(now()) @db.Timestamptz(6)
+  account   account   @relation(fields: [actor], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  work_item work_item @relation(fields: [item], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([item, id(sort: Desc)], map: "work_history")
 }

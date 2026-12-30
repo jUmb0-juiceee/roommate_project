@@ -53,6 +53,7 @@ test("isolated groups, concurrent invitations, capacity and revocation", async (
   ).toBe(404);
   await ok(c.request, "groups/recruit", { open: true });
   await ok(leader.request, "groups/invite", { id: w });
+  await ok(c.request, "groups/review", { id: w, approve: true });
   await ok(d.request, "groups/respond", { id: group.id, accept: true });
   expect(
     (await post(leader.request, "groups/invite", { id: v })).status(),

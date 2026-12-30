@@ -159,6 +159,59 @@ export function Groups({ me }: Data) {
           </div>
         </article>
       </div>
+      {g.pending?.map((i: Data) => (
+        <article key={i.id}>
+          <h3>Кандидат · {i.name}</h3>
+          <p>
+            {i.scores
+              .map((x: Data) => x.name + " · " + (x.score ?? "—") + "%")
+              .join(" / ")}
+          </p>
+          <p>
+            {i.ready
+              ? "Приглашение отправлено"
+              : "Ожидает согласия второго участника"}
+          </p>
+          {!leader && !i.ready && (
+            <Act path="groups/review" data={{ id: i.id, approve: true }}>
+              Согласовать приглашение
+            </Act>
+          )}
+          <Act path="groups/review" data={{ id: i.id, approve: false }}>
+            Отозвать кандидатуру
+          </Act>
+        </article>
+      ))}
+      <details>
+        <summary>
+          {g.living ? "Проживаем вместе" : "Ищем жильё"} · планы выезда
+        </summary>
+        {leader && (
+          <Act path="groups/living" data={{ living: !g.living }}>
+            {g.living ? "Вернуться к поиску" : "Перейти к проживанию"}
+          </Act>
+        )}
+        <p>
+          План не меняет состав автоматически. Согласуйте замену с
+          собственником. При трёх участниках приглашение доступно после выхода
+          одного из них.
+        </p>
+        {g.members.map(
+          (m: Data) =>
+            m.leaves_on && (
+              <p key={m.id}>
+                {m.name} · выезд {m.leaves_on}
+              </p>
+            ),
+        )}
+        <Form
+          path="groups/departure"
+          fields={[
+            ["date", "Мой выезд · оставьте пустым для отмены", "date", true],
+          ]}
+          title="Сохранить планы"
+        />
+      </details>
       <Workspace g={g} me={me} />
       <Agreement g={g} me={me} />
       <h2>Общий список</h2>

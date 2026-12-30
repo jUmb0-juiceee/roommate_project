@@ -21,7 +21,7 @@ export async function allowed(a: string, b: string) {
 }
 const filters = z.strictObject({
   page,
-  scope: z.enum(["all", "in", "out", "skip", "saved"]).default("all"),
+  scope: z.enum(["all", "in", "out", "skip", "saved", "groups"]).default("all"),
   district: text.optional(),
   city: text.optional(),
   goal: text.optional(),
@@ -50,21 +50,23 @@ route("GET people", filters, async (f, u) => {
   const a = await active(u.id),
     limit = 20 * (f.page + 1);
   const team = await recruiting(u.id);
+  const groups = f.scope === "groups";
+  if (groups) check(!team, "Группа уже сформирована");
   let rows: Row[] = [],
     after = "";
   for (;;) {
     const batch = await query(sql`select a.id,a.profile,a.seen,i.kind,b.note,
- ${f.scope === "in" && !team ? sql`exists(select from member where uid=a.id)` : sql`false`} as grouped from account a
+ ${(f.scope === "in" || groups) && !team ? sql`exists(select from member where uid=a.id)` : sql`false`} as grouped from account a
  left join candidate b on b.target=a.id and b.uid=${u.id} left join interest i on i.src=${u.id} and i.dst=a.id and (i.until is null or i.until>now())
  where a.state='Активна' and a.status='active' and a.id<>${u.id} and a.city=${a.city} and a.id>${after}
  and a.startdate<=${a.enddate}::date and a.enddate>=${a.startdate}::date
  and a.budget between ${f.min || 0} and ${f.max ?? 10000000}
  and not exists(select from barriers where src=${u.id} and dst=a.id)
  and not exists(select from chat where not closed and chat.a=least(${u.id},a.id) and chat.b=greatest(${u.id},a.id))
- and (not exists(select from member where uid=a.id) ${!team && f.scope === "in" ? sql`or exists(select from team t where t.leader=a.id and cardinality(t.recruiting)=2)` : sql``})
+ and (not exists(select from member where uid=a.id) ${!team && (f.scope === "in" || groups) ? sql`or exists(select from team t where t.leader=a.id and cardinality(t.recruiting)=2)` : sql``})
  ${team ? sql`and not exists(select from barriers where src=any(${team.map((p) => p.id)}::text[]) and dst=a.id)` : sql``}
  ${f.id ? sql`and a.id=${f.id}` : sql``}
- ${f.scope === "saved" ? sql`and b.uid is not null` : f.scope === "in" ? sql`and exists(select from interest where src=a.id and dst=${u.id} and kind='like') and i.kind is null` : f.scope === "all" ? sql`and i.kind is null` : sql`and i.kind=${f.scope === "out" ? "like" : "skip"}`}
+ ${groups ? sql`and i.kind is null and exists(select from team t where t.leader=a.id and cardinality(t.recruiting)=2)` : f.scope === "saved" ? sql`and b.uid is not null` : f.scope === "in" ? sql`and exists(select from interest where src=a.id and dst=${u.id} and kind='like') and i.kind is null` : f.scope === "all" ? sql`and i.kind is null` : sql`and i.kind=${f.scope === "out" ? "like" : "skip"}`}
  ${f.city ? sql`and a.city=${f.city}` : sql``}${f.district ? sql`and (${f.district}=any(a.districts) or cardinality(a.districts)=0)` : sql``}
  ${f.from ? sql`and a.enddate>=${f.from}::date` : sql``}${f.to ? sql`and a.startdate<=${f.to}::date` : sql``}
  ${f.goal ? sql`and profile->>'goal'=${f.goal}` : sql``}${f.pet ? sql`and profile->>'pet'=${f.pet}` : sql``}${f.smoke ? sql`and profile->>'smoke'=${f.smoke}` : sql``}
@@ -84,6 +86,8 @@ route("GET people", filters, async (f, u) => {
         )
           continue;
         item.third = true;
+        item.scores = group.map((x) => match(x.profile, a)?.score);
+        m.score = Math.min(...item.scores);
       }
       if (team)
         m.score = Math.min(...team.map((x) => match(x.profile, p)?.score ?? 0));
@@ -119,6 +123,7 @@ route("GET people", filters, async (f, u) => {
         ],
         difference: budget - a.budget,
         third: item.third || !!team,
+        groupScores: item.scores,
         seen: item.seen,
         name,
         avatar,
@@ -190,14 +195,7 @@ route(
     }
     if (await first(sql`select from member where uid=${b}`)) {
       const incoming = await recruiting(b);
-      check(
-        !team &&
-          incoming &&
-          fitsThird(incoming, pa) &&
-          (await first(
-            sql`select from interest where src=${b} and dst=${a} and kind='like'`,
-          )),
-      );
+      check(!team && incoming && fitsThird(incoming, pa));
       for (const m of incoming) await allowed(m.id, a);
     }
     const prev = await first(

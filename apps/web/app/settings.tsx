@@ -291,6 +291,7 @@ export function Allocation({ id, me }: Data) {
   );
 }
 export function Analytics({ params }: Data) {
+  const stages = useData<Data[]>("admin/stages");
   const retention = useData("admin/retention").data;
   const dates = new URLSearchParams();
   for (const k of ["from", "to"])
@@ -299,6 +300,20 @@ export function Analytics({ params }: Data) {
   return (
     <details open={dates.size > 0}>
       <summary>Активность за период</summary>
+      <details>
+        <summary>Этапы с версии 0.3</summary>
+        <p>
+          Все регистрации после обновления, без демо. Уникальные пользователи и
+          среднее время до первого действия. Этапы не обязательно идут по
+          порядку.
+        </p>
+        {stages.error?.message}
+        {stages.data?.map((x) => (
+          <p key={x.stage}>
+            {x.stage} · {x.users} чел. · {x.hours} ч.
+          </p>
+        ))}
+      </details>
       <div className="stack">
         <small>
           {retention && (

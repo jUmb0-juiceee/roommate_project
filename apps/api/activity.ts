@@ -72,3 +72,13 @@ route(
   },
   "admin",
 );
+
+route(
+  "GET admin/stages",
+  z.strictObject({}),
+  async () =>
+    query(
+      sql`select m.stage,count(*)::int users,round(avg(extract(epoch from (m.created-r.created))/3600)::numeric,1)::float hours from milestone m join milestone r on r.uid=m.uid and r.stage='Регистрация' where m.uid not like 'aaaa0000-0000-4000-8000-%' group by m.stage order by min(m.created),m.stage`,
+    ),
+  "admin",
+);

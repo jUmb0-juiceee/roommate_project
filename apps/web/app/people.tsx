@@ -588,7 +588,7 @@ export function People({ path, params, me, refData }: Data) {
         </section>
       )}
       <nav>
-        {["all", "in", "out", "skip", "saved"].map((s, i) => (
+        {["all", "in", "out", "skip", "saved", "groups"].map((s, i) => (
           <a
             key={s}
             className={scope === s ? "active" : ""}
@@ -601,6 +601,7 @@ export function People({ path, params, me, refData }: Data) {
                 "Отправленные",
                 "Пропущенные",
                 "Сохранённые",
+                "Открытые группы",
               ][i]
             }
           </a>
@@ -708,6 +709,11 @@ export function People({ path, params, me, refData }: Data) {
             <details>
               <summary>Открыть анкету</summary>
               <p>{p.bio}</p>
+              {p.groupScores && (
+                <p>
+                  Совместимость по участникам · {p.groupScores.join("% / ")}%
+                </p>
+              )}
               {p.gallery?.map((id: string) => (
                 <img
                   key={id}

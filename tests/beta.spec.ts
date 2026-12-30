@@ -112,6 +112,9 @@ test("group discovery requires unanimous consent and checks third member", async
     (await post(a.request, "interests", { id: z, action: "like" })).status(),
   ).toBe(409);
   await ok(b.request, "groups/recruit", { open: true });
+  expect(
+    await (await c.request.get("/api/v1/people?scope=groups&id=" + x)).json(),
+  ).toHaveLength(1);
   await ok(a.request, "interests", { id: z, action: "like" });
   const incoming = await (
     await c.request.get("/api/v1/people?scope=in")
@@ -120,6 +123,12 @@ test("group discovery requires unanimous consent and checks third member", async
   await ok(c.request, "interests", { id: x, action: "like" });
   await ok(a.request, "messages/send", { id: group.id, body: "До вступления" });
   await ok(a.request, "groups/invite", { id: z });
+  expect(
+    (
+      await post(c.request, "groups/respond", { id: group.id, accept: true })
+    ).status(),
+  ).toBe(404);
+  await ok(b.request, "groups/review", { id: z, approve: true });
   await ok(c.request, "groups/respond", { id: group.id, accept: true });
   const t = await (await c.request.get("/api/v1/groups")).json();
   expect(t.members.length).toBe(3);
@@ -170,6 +179,11 @@ test("retention requires admin and counts mature cohorts and distinct returns", 
     expect(res.status()).toBe(200);
     return res.json();
   };
+  const stages = await (await page.request.get("/api/v1/admin/stages")).json();
+  expect(
+    stages.find((s: { stage: string }) => s.stage === "Регистрация").users,
+  ).toBeGreaterThanOrEqual(2);
+  expect((await member.request.get("/api/v1/admin/stages")).status()).toBe(403);
   const previous = await read();
   await query(
     sql`update activity set created=current_date-10 where uid=${uid} and action='Регистрация'`,
