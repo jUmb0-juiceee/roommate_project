@@ -1,0 +1,275 @@
+import { useState, useRef } from "react";
+import { useAction, useData, Data, Act } from "./ui";
+import { money } from "./workspace";
+import { categories } from "../../../packages/contracts/ledger";
+function pages(i: number, set: (n: number) => void, n: number) {
+  return (
+    <div className="row">
+      {i > 0 && <button onClick={() => set(i - 1)}>Назад</button>}
+      {n === 20 && <button onClick={() => set(i + 1)}>Далее</button>}
+    </div>
+  );
+}
+export function Periods({ me, g }: Data) {
+  const [open, set] = useState(false),
+    [page, go] = useState(0),
+    [chosen, pick] = useState("");
+  const q = useData<Data[]>(open ? "periods?page=" + page : "", true);
+  const t = q.data?.find((x) => x.id === chosen) ?? q.data?.[0];
+  return (
+    <details onToggle={(e) => set(e.currentTarget.open)}>
+      <summary>История составов и взаиморасчёты</summary>
+      {q.error?.message}
+      {q.data?.length === 0 && "Нет доступных периодов"}
+      {q.data?.map((x) => (
+        <button key={x.id} aria-pressed={x === t} onClick={() => pick(x.id)}>
+          №{x.epoch} · {x.members.map((m: Data) => m.name).join(", ")} ·{" "}
+          {new Date(x.started).toLocaleString("ru")} —{" "}
+          {x.ended ? new Date(x.ended).toLocaleString("ru") : "сейчас"}
+        </button>
+      ))}
+      {pages(page, go, q.data?.length || 0)}
+      {t && <Period key={t.id} t={t} me={me} g={g} />}
+    </details>
+  );
+}
+function Pay({ t, x, name }: Data) {
+  const send = useAction(),
+    nonce = useRef("");
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const f = e.currentTarget;
+        nonce.current ||= crypto.randomUUID();
+        if (
+          await send("repayment", {
+            period: t.id,
+            recipient: x.to,
+            nonce: nonce.current,
+            amount: Math.round(Number(new FormData(f).get("sum")) * 100),
+          })
+        ) {
+          nonce.current = "";
+          f.reset();
+        }
+      }}
+    >
+      <label>
+        Возвращено · {name(x.to)}, ₽
+        <input
+          name="sum"
+          type="number"
+          required
+          min=".01"
+          max={x.amount / 100}
+          step=".01"
+        />
+      </label>
+      <button>Записать возмещение</button>
+    </form>
+  );
+}
+function Period({ t, g, me }: Data) {
+  const [page, go] = useState(0),
+    [i, turn] = useState(0),
+    [filter, set] = useState(""),
+    [archive, show] = useState(false);
+  const modules = useData<Data[]>("modules", true),
+    enabled = modules.data?.some((m) => m.name === "Расходы" && m.enabled);
+  const ledger = useData(
+    enabled ? "ledger?period=" + t.id + "&page=" + page : "",
+    true,
+  );
+  const journal = useData(
+    archive || enabled
+      ? "journal?period=" +
+          t.id +
+          "&page=" +
+          i +
+          (archive ? "&archive=1" : "&" + filter)
+      : "",
+    true,
+  );
+  const name = (id: string) => t.members.find((m: Data) => m.id === id)?.name;
+  const options = t.members.map((m: Data) => (
+    <option value={m.id} key={m.id}>
+      {m.name}
+    </option>
+  ));
+  const l = ledger.data,
+    j = journal.data;
+  return (
+    <section>
+      <h2>
+        {t.ended ? "Архив" : "Текущий состав"} · №{t.epoch}
+      </h2>
+      {ledger.error?.message}
+      {l && (
+        <>
+          <p>
+            Записывайте только фактические переводы. Баланс изменится после
+            подтверждения получателем. ROOMMATE не переводит деньги.
+          </p>
+          {l.summary.map((x: Data) => (
+            <p key={x.uid}>
+              {name(x.uid)} ·{" "}
+              {x.net < 0
+                ? "вернуть"
+                : x.net > 0
+                  ? "к получению"
+                  : "расчёт закрыт"}{" "}
+              {money(Math.abs(x.net))}
+            </p>
+          ))}
+          {l.transfers.map((x: Data) => (
+            <div key={x.from + x.to}>
+              {name(x.from)} → {name(x.to)} · {money(x.amount)}
+              {me.id === x.from && <Pay t={t} x={x} name={name} />}
+            </div>
+          ))}
+          <h3>Возмещения</h3>
+          {l.payments.map((x: Data) => (
+            <article key={x.id}>
+              {new Date(x.created).toLocaleString("ru")} · {name(x.sender)} →{" "}
+              {name(x.recipient)} · {money(x.amount)} · {x.state}
+              {x.state === "Ожидает" &&
+                (me.id === x.sender
+                  ? ["Отменено"]
+                  : me.id === x.recipient
+                    ? ["Получено", "Отклонено"]
+                    : []
+                ).map((action) => (
+                  <Act
+                    key={action}
+                    path="repayment/respond"
+                    data={{ id: x.id, action }}
+                    confirmText={"Подтвердить статус «" + action + "»?"}
+                  >
+                    {action}
+                  </Act>
+                ))}
+            </article>
+          ))}
+          {pages(page, go, l.payments.length)}
+        </>
+      )}
+      {t.ended && (
+        <button
+          onClick={() => {
+            show(!archive);
+            turn(0);
+          }}
+        >
+          {archive ? "К расходам" : "Архив плана"}
+        </button>
+      )}
+      {enabled && !archive && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const p = new URLSearchParams();
+            new FormData(e.currentTarget).forEach((v, k) => {
+              if (v) p.set(k, String(v));
+            });
+            set(p.toString());
+            turn(0);
+          }}
+        >
+          <h3>Журнал расходов</h3>
+          <input
+            name="q"
+            placeholder="Название или описание"
+            aria-label="Поиск в журнале"
+          />
+          <div className="row">
+            <label>
+              С<input type="date" name="start" />
+            </label>
+            <label>
+              По
+              <input type="date" name="end" />
+            </label>
+            <label>
+              Категория
+              <select name="category">
+                <option value="">Все</option>
+                {categories.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Плательщик
+              <select name="owner">
+                <option value="">Все</option>
+                {options}
+              </select>
+            </label>
+            <label>
+              Участник
+              <select name="person">
+                <option value="">Все</option>
+                {options}
+              </select>
+            </label>
+            <label>
+              Сортировка
+              <select name="sort">
+                <option>Дата</option>
+                <option>Сумма</option>
+              </select>
+            </label>
+          </div>
+          <button>Применить фильтры</button>
+        </form>
+      )}
+      {journal.error?.message}
+      {j?.breakdown.map((x: Data) => (
+        <p key={x.category}>
+          {x.category} · {money(x.amount)}
+        </p>
+      ))}
+      {j?.rows.map((r: Data) => (
+        <article key={r.id}>
+          <strong>{r.title}</strong> · {r.due} · {r.state}
+          <p>{r.body}</p>
+          {archive ? (
+            <>
+              {r.kind}
+              {t.gid === g.id &&
+                r.author === me.id &&
+                r.kind !== "Голосования" &&
+                (["Открыто", "В работе"].includes(r.state) ||
+                  (r.kind === "Правила" && r.state === "Завершено")) && (
+                  <Act
+                    path="carry"
+                    data={{ item: r.id, period: t.id, epoch: g.epoch }}
+                    confirmText="Открыть название текущей группе? Комментарии, суммы, исполнитель и решения не переносятся."
+                  >
+                    Перенести название в новый план
+                  </Act>
+                )}
+            </>
+          ) : (
+            <>
+              {r.category} · {name(r.owner)} · {money(r.amount)} · {r.method}
+              {r.participants.map((p: string, k: number) => (
+                <p key={p}>
+                  {name(p)} ·{" "}
+                  {money(
+                    r.shares?.[k] ??
+                      Math.floor(r.amount / r.participants.length) +
+                        Number(k < r.amount % r.participants.length),
+                  )}
+                </p>
+              ))}
+              {r.purchase && "Из покупки"}
+            </>
+          )}
+        </article>
+      ))}
+      {pages(i, turn, j?.rows.length || 0)}
+    </section>
+  );
+}

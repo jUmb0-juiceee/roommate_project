@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import { Act, List, Data, Form, useAction, useData, flash } from "./ui";
-const money = (n: number) =>
+import { categories, modes } from "../../../packages/contracts/ledger";
+export const money = (n: number) =>
   (n / 100).toLocaleString("ru", { minimumFractionDigits: 2 }) + " ₽";
 const ideas: Record<string, string[]> = {
   Задачи: [
@@ -79,6 +80,7 @@ export function Agenda() {
 }
 function Create({ g, me, kind, defaults = {}, done }: Data) {
   const send = useAction(),
+    [method, choose] = useState<string>("Поровну"),
     nonce = useRef(""),
     [busy, set] = useState(false);
   const poll = kind === "Голосования",
@@ -113,11 +115,26 @@ function Create({ g, me, kind, defaults = {}, done }: Data) {
                   .filter(Boolean)
               : [],
             secret: f.has("secret"),
+            ...(expense
+              ? {
+                  method,
+                  category: f.get("category"),
+                  values:
+                    method === "Поровну"
+                      ? []
+                      : f
+                          .getAll("part")
+                          .map((id) =>
+                            Math.round(Number(f.get("part" + id)) * 100),
+                          ),
+                }
+              : {}),
             participants: expense ? f.getAll("part") : undefined,
           })
         ) {
           nonce.current = "";
           form.reset();
+          choose("Поровну");
           done?.();
         }
         set(false);
@@ -189,11 +206,38 @@ function Create({ g, me, kind, defaults = {}, done }: Data) {
       </div>
       {expense && (
         <fieldset>
-          <legend>Разделить поровну между</legend>
+          <legend>Участники и доли</legend>
+          <label>
+            Категория
+            <select name="category">
+              {categories.map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Распределение
+            <select value={method} onChange={(e) => choose(e.target.value)}>
+              {modes.map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </label>
           {g.members.map((m: Data) => (
             <label key={m.id}>
               <input type="checkbox" name="part" value={m.id} defaultChecked />
               {m.name}
+              {method !== "Поровну" && (
+                <input
+                  name={"part" + m.id}
+                  type="number"
+                  step=".01"
+                  min="0"
+                  placeholder={
+                    method === "Суммы" ? "₽" : method === "Веса" ? "Вес" : "%"
+                  }
+                />
+              )}
             </label>
           ))}
         </fieldset>

@@ -202,3 +202,17 @@ test("percentage allocation conserves every kopeck and breaks ties predictably",
   expect(() => distribute(1, [3333, 3333, 3333])).toThrow();
   expect(() => distribute(1, [-1, 10001])).toThrow();
 });
+
+import { divide } from "../packages/contracts/ledger";
+test("expense allocations conserve kopecks, including ties and large weights", () => {
+  expect(divide(101, 2, "Проценты", [5000, 5000])).toEqual([51, 50]);
+  expect(divide(100, 2, "Суммы", [1, 98])).toBeNull();
+  expect(divide(100, 2, "Проценты", [100, 0])).toBeNull();
+  expect(divide(100, 2, "Веса", [0, 0])).toBeNull();
+  for (let n = 1; n < 80; n++)
+    expect(
+      divide(1000000000 - n, 3, "Веса", [n, 999999999, n + 2])!.reduce(
+        (a, b) => a + b,
+      ),
+    ).toBe(1000000000 - n);
+});

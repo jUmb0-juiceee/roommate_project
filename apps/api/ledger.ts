@@ -1,0 +1,156 @@
+import { z } from "zod";
+import { route, id, page } from "./routes";
+import { query, one, first, sql, notify, check, Row } from "./db";
+import { enabled } from "./social";
+import { balance } from "./workspace";
+import { membership, roster } from "./groups";
+route("GET periods", z.strictObject({ page }), async (d, u) =>
+  query(
+    sql`select id,started,ended,epoch,gid,(select json_agg(json_build_object('id',id,'name',name) order by id) from account where id=any(t.people)) members from tenure t where people @> array[${u.id}]::text[] order by started desc,epoch desc limit 20 offset ${20 * d.page}`,
+  ),
+);
+async function scope(period: string, uid: string) {
+  return one(
+    sql`select * from tenure where id=${period} and ${uid}=any(people)`,
+  );
+}
+async function totals(t: Row) {
+  const rows =
+    await query(sql`select owner,participants,amount,shares from work_item where gid=${t.gid} and epoch=${t.epoch}::int and kind='Расходы' and state='Открыто'
+ union all select sender,array[recipient],amount,null from repayment where period=${t.id} and state='Получено'`);
+  return balance(t.people, rows);
+}
+route("GET ledger", z.strictObject({ period: id, page }), async (d, u) => {
+  await enabled("Расходы");
+  const t = await scope(d.period, u.id);
+  return {
+    ...(await totals(t)),
+    payments: await query(
+      sql`select id,sender,recipient,amount,state,created,resolved from repayment where period=${d.period} order by created desc,id limit 20 offset ${20 * d.page}`,
+    ),
+  };
+});
+route(
+  "POST repayment",
+  z.strictObject({
+    period: id,
+    recipient: id,
+    amount: z.number().int().positive().max(1e9),
+    nonce: id,
+  }),
+  async (d, u) => {
+    await enabled("Расходы");
+    const t = await scope(d.period, u.id);
+    const old = await first(
+      sql`select id,recipient,amount,period from repayment where sender=${u.id} and nonce=${d.nonce}`,
+    );
+    if (old) {
+      check(
+        old.period === t.id &&
+          old.amount === d.amount &&
+          old.recipient === d.recipient,
+      );
+      return { id: old.id };
+    }
+    const max =
+      (await totals(t)).transfers.find(
+        (x) => x.from === u.id && x.to === d.recipient,
+      )?.amount || 0;
+    const pending = await one(
+      sql`select coalesce(sum(amount),0)::float n from repayment where period=${t.id} and sender=${u.id} and recipient=${d.recipient} and state='Ожидает'`,
+    );
+    check(d.amount + pending.n <= max, "Проверьте остаток и ожидающие платежи");
+    const row = await one(
+      sql`insert into repayment(period,sender,recipient,amount,nonce) values(${t.id},${u.id},${d.recipient},${d.amount}::int,${d.nonce}) returning id`,
+    );
+    await notify([d.recipient], "Проверьте запись о возмещении", "/group");
+    return row;
+  },
+);
+route(
+  "POST repayment/respond",
+  z.strictObject({ id, action: z.enum(["Получено", "Отклонено", "Отменено"]) }),
+  async (d, u) => {
+    await enabled("Расходы");
+    const r = await one(
+      sql`select * from repayment where id=${d.id} and ${u.id} in(sender,recipient) for update`,
+    );
+    const t = await scope(r.period, u.id);
+    check(
+      (d.action === "Отменено" ? r.sender : r.recipient) === u.id,
+      "Чужая операция",
+      403,
+    );
+    if (r.state === d.action) return;
+    check(r.state === "Ожидает");
+    if (d.action === "Получено")
+      check(
+        (await totals(t)).transfers.some(
+          (x) =>
+            x.from === r.sender && x.to === r.recipient && x.amount >= r.amount,
+        ),
+        "Баланс изменился, отклоните и создайте новую запись",
+      );
+    await query(
+      sql`update repayment set state=${d.action},resolved=now() where id=${r.id}`,
+    );
+    await notify(
+      [u.id === r.sender ? r.recipient : r.sender],
+      "Статус возмещения изменён",
+      "/group",
+    );
+  },
+);
+const str = z.string().trim().max(100).default("");
+route(
+  "GET journal",
+  z.strictObject({
+    period: id,
+    page,
+    q: str,
+    category: str,
+    owner: str,
+    person: str,
+    start: z.iso.date().optional(),
+    end: z.iso.date().optional(),
+    sort: z.enum(["Дата", "Сумма"]).default("Дата"),
+    archive: z.enum(["1"]).optional(),
+  }),
+  async (d, u) => {
+    const t = await scope(d.period, u.id);
+    if (!d.archive) await enabled("Расходы");
+    else check(t.ended);
+    const cond = sql`w.gid=${t.gid} and w.epoch=${t.epoch}::int and ${d.archive ? sql`w.kind<>'Расходы'` : sql`w.kind='Расходы'`} and f.enabled and (${d.category}='' or category=${d.category}) and (${d.owner}='' or owner=${d.owner}) and (${d.person}='' or ${d.person}=any(participants)) and strpos(lower(title||' '||body),lower(${d.q}))>0 and coalesce(due,created::date) between coalesce(${d.start ?? null}::date,'-infinity') and coalesce(${d.end ?? null}::date,'infinity')`;
+    const rows = await query(
+      sql`select w.id,w.kind,title,body,owner,author,due::text,created,category,amount::int,method,shares,participants,state,origin,case when nonce like 'purchase:%' then substr(nonce,10) end purchase from work_item w join module f on f.name=w.kind where ${cond} order by ${d.sort === "Сумма" ? sql`amount desc,` : sql``} coalesce(w.due,w.created::date) desc,w.id limit 20 offset ${20 * d.page}`,
+    );
+    const breakdown = d.archive
+      ? []
+      : await query(
+          sql`select category,sum(amount)::float amount from work_item w join module f on f.name=w.kind where ${cond} and state='Открыто' group by category order by 2 desc`,
+        );
+    return { rows, breakdown };
+  },
+);
+route(
+  "POST carry",
+  z.strictObject({ period: id, item: id, epoch: z.number().int() }),
+  async (d, u) => {
+    const t = await scope(d.period, u.id),
+      g = await membership(u.id);
+    check(t.ended && t.gid === g.id && g.epoch === d.epoch);
+    const w = await one(
+      sql`select * from work_item where id=${d.item} and gid=${t.gid} and epoch=${t.epoch}::int and author=${u.id} and kind in ('Задачи','Переезд','Покупки','Обязанности','Правила') and (state in ('Открыто','В работе') or (kind='Правила' and state='Завершено'))`,
+    );
+    await enabled(w.kind);
+    const ids = (await roster(g.id)).map((m) => m.id);
+    await query(
+      sql`insert into work_item(gid,epoch,author,kind,title,body,priority,amount,participants,nonce,origin) values(${g.id},${g.epoch}::int,${u.id},${w.kind},${w.title},'',${w.priority},0,${ids}::text[],gen_random_uuid()::text,${w.id})`,
+    );
+    await notify(
+      ids.filter((x) => x !== u.id),
+      "Новая запись в плане группы",
+      "/group",
+    );
+  },
+);

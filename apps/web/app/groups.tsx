@@ -1,4 +1,5 @@
 import { Form, List, Act, Data, useData } from "./ui";
+import { Periods } from "./ledger";
 import { Workspace } from "./workspace";
 import { Agreement } from "./settings";
 import { Saved } from "./housing";
@@ -28,6 +29,7 @@ export function Groups({ me }: Data) {
     return (
       <>
         <h1>Моя группа</h1>
+        <Periods g={g} me={me} />
         {g.invites.map((i: Data) => (
           <article key={i.gid}>
             <h2>
@@ -212,6 +214,7 @@ export function Groups({ me }: Data) {
           title="Сохранить планы"
         />
       </details>
+      <Periods g={g} me={me} />
       <Workspace g={g} me={me} />
       <Agreement g={g} me={me} />
       <h2>Общий список</h2>

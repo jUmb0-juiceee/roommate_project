@@ -129,7 +129,20 @@ test("group discovery requires unanimous consent and checks third member", async
     ).status(),
   ).toBe(404);
   await ok(b.request, "groups/review", { id: z, approve: true });
+  await ok(b.request, "groups/recruit", { open: false });
+  await ok(b.request, "groups/recruit", { open: true });
+  expect(
+    (
+      await post(c.request, "groups/respond", { id: group.id, accept: true })
+    ).status(),
+  ).toBe(404);
+  await ok(a.request, "groups/invite", { id: z });
+  await ok(b.request, "groups/review", { id: z, approve: true });
+  const prior = (await (await a.request.get("/api/v1/periods")).json())[0];
   await ok(c.request, "groups/respond", { id: group.id, accept: true });
+  expect(
+    (await c.request.get("/api/v1/ledger?period=" + prior.id)).status(),
+  ).toBe(404);
   const t = await (await c.request.get("/api/v1/groups")).json();
   expect(t.members.length).toBe(3);
   expect(t.recruiting).toEqual([]);
@@ -141,6 +154,13 @@ test("group discovery requires unanimous consent and checks third member", async
     (await (await a.request.get("/api/v1/messages?id=" + group.id)).json())
       .rows,
   ).toHaveLength(1);
+  await ok(a.request, "groups/leave");
+  expect((await (await b.request.get("/api/v1/groups")).json()).leader).toBe(y);
+  expect(
+    (await (await a.request.get("/api/v1/periods")).json()).every(
+      (p: { ended: string }) => p.ended,
+    ),
+  ).toBeTruthy();
 });
 test("person search alerts respect pause and deduplicate reactivation", async ({
   browser,

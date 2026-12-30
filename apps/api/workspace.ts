@@ -4,6 +4,7 @@ import { route, id, empty, page } from "./routes";
 import { membership, roster } from "./groups";
 import { enabled } from "./social";
 import { text } from "../../packages/contracts";
+import { divide, categories, modes } from "../../packages/contracts/ledger";
 const kind = z.enum([
   "Задачи",
   "Голосования",
@@ -48,6 +49,9 @@ route(
     options: z.array(text).max(8).default([]),
     secret: z.boolean().default(false),
     participants: z.array(id).max(3).optional(),
+    method: z.enum(modes).default("Поровну"),
+    category: z.enum(categories).default("Прочее"),
+    values: z.array(z.number().int().min(0).max(1e9)).max(3).default([]),
     nonce: id,
     epoch: z.number().int(),
   }),
@@ -83,6 +87,13 @@ route(
     const r =
       await one(sql`insert into work_item(gid,epoch,author,kind,title,body,owner,due,priority,amount,options,participants,secret,nonce)
  values(${g.id},${g.epoch}::int,${u.id},${d.kind},${d.title},${d.body},${d.owner ?? null},${d.due ?? null}::date,${d.priority},${d.amount}::bigint,${d.options}::text[],${parts}::text[],${d.secret},${d.nonce}) returning id`);
+    if (expense) {
+      const shares = divide(d.amount, parts.length, d.method, d.values);
+      check(shares, "Проверьте сумму долей, проценты или веса");
+      await query(
+        sql`update work_item set category=${d.category},method=${d.method},shares=${shares}::int[] where id=${r.id}`,
+      );
+    }
     await log(r.id, u.id, "Создано", members);
     return r;
   },
@@ -90,7 +101,7 @@ route(
 route("GET workspace", z.strictObject({ kind, page }), async (d, u) => {
   const { g } = await context(u.id, d.kind);
   const rows =
-    await query(sql`select id,author,kind,title,body,owner,due::text,priority,amount::int,options,participants,secret,version,created,
+    await query(sql`select id,author,kind,title,body,owner,due::text,priority,amount::int,category,shares,method,origin,options,participants,secret,version,created,
  case when kind='Голосования' and due<current_date and state='Открыто' then 'Завершено' else state end state
  from work_item where gid=${g.id} and epoch=${g.epoch}::int and kind=${d.kind} order by created desc,id limit 20 offset ${20 * d.page}`);
   if (!rows.length) return [];
@@ -223,7 +234,7 @@ export function balance(members: string[], rows: Row[]) {
     payer.paid += amount;
     for (const [i, uid] of row.participants.entries())
       summary.find((x) => x.uid === uid)!.share +=
-        Math.floor(amount / n) + Number(i < amount % n);
+        row.shares?.[i] ?? Math.floor(amount / n) + Number(i < amount % n);
   }
   for (const s of summary) s.net = s.paid - s.share;
   const pending = summary.map((x) => ({ ...x })),
@@ -241,7 +252,8 @@ export function balance(members: string[], rows: Row[]) {
 route("GET balance", empty, async (_, u) => {
   const { g, members } = await context(u.id, "Расходы");
   const rows = await query(
-    sql`select owner,participants,amount from work_item where gid=${g.id} and epoch=${g.epoch}::int and kind='Расходы' and state='Открыто'`,
+    sql`select owner,participants,amount,shares from work_item where gid=${g.id} and epoch=${g.epoch}::int and kind='Расходы' and state='Открыто'
+ union all select sender,array[recipient],amount,null from repayment r join tenure t on t.id=r.period where t.gid=${g.id} and t.epoch=${g.epoch}::int and state='Получено'`,
   );
   return balance(members, rows);
 });

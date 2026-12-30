@@ -144,7 +144,58 @@ test("team workspace isolates plans, hides ballots and balances exact cents", as
   expect(await (await b.request.get("/api/v1/agenda")).json()).toEqual(
     expect.arrayContaining([expect.objectContaining({ id: task.id })]),
   );
+  const periods = async (p: typeof a) =>
+    (await p.request.get("/api/v1/periods")).json();
+  const [period, solo] = await periods(a);
+  expect(await periods(b)).toHaveLength(1);
+  expect(
+    (
+      await b.request.get("/api/v1/journal?period=" + solo.id + "&archive=1")
+    ).status(),
+  ).toBe(404);
+  const url = "/api/v1/ledger?period=" + period.id;
+  expect((await c.request.get(url)).status()).toBe(404);
+  const transfer = (await balance()).transfers[0];
+  const sender = transfer.from === x ? a : b,
+    recipient = sender === a ? b : a;
+  const pay = {
+    period: period.id,
+    nonce: crypto.randomUUID(),
+    recipient: transfer.to,
+    amount: 600,
+  };
+  const receipt = await ok(sender.request, "repayment", pay);
+  expect((await ok(sender.request, "repayment", pay)).id).toBe(receipt.id);
+  expect((await balance()).transfers[0].amount).toBe(1600);
+  const confirm = { id: receipt.id, action: "Получено" };
+  expect(
+    (await post(sender.request, "repayment/respond", confirm)).status(),
+  ).toBe(403);
   await ok(b.request, "groups/leave");
+  await Promise.all(
+    [1, 2].map(() => ok(recipient.request, "repayment/respond", confirm)),
+  );
+  expect((await (await b.request.get(url)).json()).transfers[0].amount).toBe(
+    1000,
+  );
+  expect(
+    (await (await b.request.get("/api/v1/journal?period=" + period.id)).json())
+      .rows.length,
+  ).toBeGreaterThan(0);
+  await ok(a.request, "carry", {
+    period: period.id,
+    item: task.id,
+    epoch: (await group()).epoch,
+  });
+  expect(
+    (
+      await post(a.request, "carry", {
+        period: period.id,
+        item: task.id,
+        epoch: (await group()).epoch,
+      })
+    ).ok(),
+  ).toBeFalsy();
   expect((await b.request.get("/api/v1/balance")).status()).toBe(404);
   expect(
     (
