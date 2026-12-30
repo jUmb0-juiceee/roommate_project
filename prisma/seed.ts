@@ -162,7 +162,9 @@ async function main() {
   console.log("Demo installed");
   await expand();
 }
-main().finally(() => db.$disconnect());
+main()
+  .then(expand04)
+  .finally(() => db.$disconnect());
 
 async function expand() {
   if (await first(sql`select name from demo_extension where name='v03'`))
@@ -176,38 +178,7 @@ async function expand() {
     const logins = ["intro", "intro2", "pair", "pair2", "home", "home2"];
     for (const [i, login] of logins.entries()) {
       const name = ["Лена", "Саша", "Илья", "Аня", "Вера", "Ян"][i];
-      const p = complete.parse({
-        name,
-        city,
-        age: 24 + i,
-        bio: "Ищу спокойных соседей. Люблю готовить и гулять.",
-        social: "По ситуации",
-        interests: i % 2 ? "Шахматы, прогулки" : "Шахматы, кино",
-        work: "Учёба и работа",
-        districts: ["Невский", "Центральный"],
-        districtRule: "Желательно",
-        goal: i === 4 ? "Ищу замену" : "Сосед",
-        size: "2 или 3",
-        budget: 39000 + i * 500,
-        entry: 99000,
-        basis: "Все расходы",
-        startdate: date(8),
-        enddate: date(54),
-        min: 6,
-        max: 12,
-        sleep: "Ранний",
-        sleepRule: "Желательно",
-        noise: "2",
-        noiseRule: "Желательно",
-        clean: "2",
-        cleanRule: "Желательно",
-        guests: "2",
-        guestsRule: "Желательно",
-        pet: "Нет",
-        pets: "Можно",
-        smoke: "Нет",
-        smoking: "Нельзя",
-      });
+      const p = demoProfile(name, i);
       await query(
         sql`insert into account(id,name,email,hash,state,city,districts,budget,startdate,enddate,profile) values(${id(300 + i)},${name},${login + "@room.test"},${password},'Активна',${city},${p.districts}::text[],${p.budget}::int,${p.startdate}::date,${p.enddate}::date,${JSON.stringify(p)}::jsonb)`,
       );
@@ -258,4 +229,119 @@ async function expand() {
     );
   });
   console.log("Demo v0.3 installed");
+}
+
+function demoProfile(name: string, i: number) {
+  return complete.parse({
+    name,
+    city,
+    age: 24 + i,
+    bio: "Ищу спокойных соседей. Люблю готовить и гулять.",
+    social: "По ситуации",
+    interests: i % 2 ? "Шахматы, прогулки" : "Шахматы, кино",
+    work: "Учёба и работа",
+    districts: ["Невский", "Центральный"],
+    districtRule: "Желательно",
+    goal: i === 4 ? "Ищу замену" : "Сосед",
+    size: "2 или 3",
+    budget: 39000 + i * 500,
+    entry: 99000,
+    basis: "Все расходы",
+    startdate: date(8),
+    enddate: date(54),
+    min: 6,
+    max: 12,
+    sleep: "Ранний",
+    sleepRule: "Желательно",
+    noise: "2",
+    noiseRule: "Желательно",
+    clean: "2",
+    cleanRule: "Желательно",
+    guests: "2",
+    guestsRule: "Желательно",
+    pet: "Нет",
+    pets: "Можно",
+    smoke: "Нет",
+    smoking: "Нельзя",
+  });
+}
+
+async function expand04() {
+  if (await first(sql`select name from demo_extension where name='v04'`))
+    return;
+  const password = await hash("Roommate!2026");
+  await atomic(async () => {
+    if (
+      !(await first(
+        sql`insert into demo_extension values('v04') on conflict do nothing returning name`,
+      ))
+    )
+      return;
+    for (const [i, login] of ["flat", "flat2", "flat3", "former"].entries()) {
+      const name = ["Даша", "Глеб", "Ася", "Иван"][i],
+        p = demoProfile(name, i);
+      await query(
+        sql`insert into account(id,name,email,hash,state,city,districts,budget,startdate,enddate,profile) values(${id(400 + i)},${name},${login + "@room.test"},${password},'Активна',${city},${p.districts}::text[],${p.budget}::int,${p.startdate}::date,${p.enddate}::date,${JSON.stringify(p)}::jsonb)`,
+      );
+    }
+    const gid = id(440),
+      people = [id(400), id(401), id(402)],
+      old = [id(400), id(403)];
+    await query(sql`insert into chat(id,kind) values(${gid},'Группа')`);
+    await query(
+      sql`insert into team(id,leader,epoch,living) values(${gid},${id(400)},2,true)`,
+    );
+    await query(
+      sql`insert into tenure(id,gid,epoch,people,started,ended) values(${id(441)},${gid},1,${old}::text[],now()-interval '2 months',now()-interval '1 month')`,
+    );
+    await query(
+      sql`insert into tenure(id,gid,epoch,people,started) values(${id(442)},${gid},2,${people}::text[],now()-interval '1 month')`,
+    );
+    for (const uid of people) {
+      await query(
+        sql`insert into member(uid,gid,joined) values(${uid},${gid},now()-interval '1 month')`,
+      );
+      await query(sql`insert into reader(cid,uid) values(${gid},${uid})`);
+    }
+    await query(sql`insert into work_item(gid,epoch,author,kind,title,body,owner,due,priority,amount,participants,nonce,category,created)
+ values(${gid},1,${id(400)},'Расходы','Последний счёт за свет','',${id(400)},current_date-35,'Обычный',300000,${old}::text[],'archive','Коммунальные услуги',now()-interval '35 days')`);
+    await query(
+      sql`insert into repayment(period,sender,recipient,amount,state,nonce,resolved) values(${id(441)},${id(403)},${id(400)},50000,'Получено','first',now()),(${id(441)},${id(403)},${id(400)},30000,'Ожидает','second',null)`,
+    );
+    for (const [kind, title, amount, state] of [
+      ["Инвентарь", "Общий холодильник", 2200000, "Исправно"],
+      ["Проблемы", "Течёт кран", 250000, "В работе"],
+      ["Расходы", "Закупка продуктов", 350000, "Открыто"],
+      ["Расходы", "Уточнить стоимость ремонта", 120000, "Спорный"],
+      ["Покупки", "Кухонные полотенца", 65000, "Открыто"],
+    ] as const) {
+      await query(
+        sql`insert into work_item(gid,epoch,author,kind,title,body,owner,due,priority,amount,participants,nonce,state) values(${gid},2,${id(400)},${kind},${title},'',${kind === "Инвентарь" ? null : id(400)},current_date,'Обычный',${amount}::int,${people}::text[],${title},${state})`,
+      );
+    }
+    for (const [i, kind] of ["Расходы", "Обязанности"].entries()) {
+      const r = await one(
+        sql`insert into routine(period,author,kind,title,category,people,amount,begins,frequency,next_due,step,nonce) values(${id(442)},${id(400)},${kind},${i ? "Уборка по очереди" : "Домашний интернет"},${i ? "Прочее" : "Интернет"},${people}::text[],${i ? 0 : 90000}::int,current_date+1,${i ? "Неделя" : "Месяц"},${date(i ? 8 : 29)}::date,1,${kind}) returning id`,
+      );
+      await query(
+        sql`insert into occurrence(series,scheduled,due,owner,amount) values(${r.id},current_date+1,current_date+1,${people[0]},${i ? 0 : 90000}::int)`,
+      );
+    }
+    await query(
+      sql`update routine set next_due=(begins+interval '1 month')::date where period=${id(442)} and kind='Расходы'`,
+    );
+    await query(
+      sql`insert into spending_limit values(${id(442)},'group',date_trunc('month',current_date)::date,'Все',1200000)`,
+    );
+    await query(
+      sql`insert into watch(gid,epoch,title,district,maximum,kind) values(${gid},2,'Квартира на троих','',100000,'Квартира')`,
+    );
+    await query(
+      sql`insert into saved(uid,gid,url,title,price,note,responsible,deadline) values(${id(400)},${gid},'https://example.org/demo/flat','Вариант у сада',84000,'Уточнить стоимость КУ',${id(401)},current_date+2)`,
+    );
+    await query(
+      sql`insert into feedback(uid,body) values(${id(403)},'Где проверить расчёты за прошлый период?')`,
+    );
+  });
+  console.log("Demo v0.4 installed");
 }
