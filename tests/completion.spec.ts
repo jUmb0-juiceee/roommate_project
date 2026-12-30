@@ -359,6 +359,16 @@ test("series snapshots, independent payer and departure totals", async ({
     act("Принято", undefined, (await status()).history[0].id),
   );
   const result = await status();
+  await ok(a.request, "settlement/check", {
+    period,
+    task: "Передать ключи",
+    done: true,
+  });
+  expect((await status()).checklist).toEqual(["Передать ключи"]);
+  expect(
+    (await (await b.request.get("/api/v1/settlement?period=" + period)).json())
+      .checklist,
+  ).toEqual([]);
   expect(result.bond.remaining).toEqual([0, 0]);
   expect(result.transfers).toEqual(ledger.transfers);
 

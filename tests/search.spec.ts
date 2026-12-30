@@ -103,7 +103,7 @@ test("private comparison and saved listing alerts", async ({
     entry: 5723400,
     entryUnknown: false,
   });
-  await ok(a.request, "comparisons", {
+  const set = await ok(a.request, "comparisons", {
     ids: mixed,
     title: "Выбор",
     group: false,
@@ -115,6 +115,16 @@ test("private comparison and saved listing alerts", async ({
     (await (await a.request.get("/api/v1/comparisons?group=0")).json())[0]
       .items,
   ).toHaveLength(2);
+  const revision = {
+    id: set.id,
+    version: 1,
+    ids: [mixed[0]],
+    group: false,
+    title: "Отбор",
+  };
+  expect((await post(b.request, "comparisons", revision)).ok()).toBe(false);
+  await ok(a.request, "comparisons", revision);
+  expect((await post(a.request, "comparisons", revision)).ok()).toBe(false);
   const path = "/api/v1/compare?ids=" + ids.join(",");
   expect((await b.request.get(path)).status()).toBe(404);
   expect(

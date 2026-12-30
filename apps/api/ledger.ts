@@ -2,7 +2,11 @@ import { z } from "zod";
 import { route, id, page } from "./routes";
 import { atomic, query, one, first, sql, notify, check, Row } from "./db";
 import { enabled } from "./social";
-import { divide, categories } from "../../packages/contracts/ledger";
+import {
+  departureTasks,
+  divide,
+  categories,
+} from "../../packages/contracts/ledger";
 import { periodBalance } from "./workspace";
 import { membership, roster } from "./groups";
 route("GET periods", z.strictObject({ page }), async (d, u) =>
@@ -240,7 +244,21 @@ coalesce(sum(amount) filter(where state='Получено' and recipient=person)
 coalesce(sum(amount) filter(where state='Ожидает' and sender=person),0)::float outgoing,
 coalesce(sum(amount) filter(where state='Ожидает' and recipient=person),0)::float incoming
 from unnest(${t.people}::text[]) person left join repayment on period=${t.id} group by person`);
-    return { people: t.people, bond, history, details, ...(await totals(t)) };
+    const checklist = await query(
+      sql`select task from departure_check where period=${t.id} and uid=${u.id}`,
+    );
+    const handover = await query(
+      sql`select w.title,w.kind,w.owner,w.state from work_item w join module f on f.name=w.kind and f.enabled where w.gid=${t.gid} and w.epoch=${t.epoch}::int and (w.kind='Инвентарь' or (w.kind in ('Обязанности','Покупки') and w.state in ('Открыто','В работе'))) and w.state<>'Отменено' order by w.kind,w.created desc limit 31`,
+    );
+    return {
+      checklist: checklist.map((r) => r.task),
+      handover,
+      people: t.people,
+      bond,
+      history,
+      details,
+      ...(await totals(t)),
+    };
   }),
 );
 const cents = z.number().int().min(0).max(1e9);
@@ -330,6 +348,23 @@ route(
       t.people.filter((p: string) => p !== u.id),
       "Обновлён учёт залога",
       "/group",
+    );
+  },
+);
+
+route(
+  "POST settlement/check",
+  z.strictObject({
+    period: id,
+    task: z.enum(departureTasks),
+    done: z.boolean(),
+  }),
+  async (d, u) => {
+    await scope(d.period, u.id);
+    await query(
+      d.done
+        ? sql`insert into departure_check values(${d.period},${u.id},${d.task}) on conflict do nothing`
+        : sql`delete from departure_check where period=${d.period} and uid=${u.id} and task=${d.task}`,
     );
   },
 );

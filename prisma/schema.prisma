@@ -9,49 +9,50 @@ datasource db {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model account {
-  id                                         String           @id @default(dbgenerated("(gen_random_uuid())::text"))
-  email                                      String           @unique
+  id                                         String            @id @default(dbgenerated("(gen_random_uuid())::text"))
+  email                                      String            @unique
   hash                                       String
   name                                       String
-  role                                       String           @default("user")
-  status                                     String           @default("active")
-  created                                    DateTime         @default(now()) @db.Timestamptz(6)
-  terms                                      Int              @default(1)
-  seen                                       DateTime         @default(now()) @db.Timestamptz(6)
-  state                                      String           @default("Черновик")
+  role                                       String            @default("user")
+  status                                     String            @default("active")
+  created                                    DateTime          @default(now()) @db.Timestamptz(6)
+  terms                                      Int               @default(1)
+  seen                                       DateTime          @default(now()) @db.Timestamptz(6)
+  state                                      String            @default("Черновик")
   city                                       String?
   budget                                     Int?
-  startdate                                  DateTime?        @db.Date
-  enddate                                    DateTime?        @db.Date
-  districts                                  String[]         @default([])
-  profile                                    Json             @default("{}")
+  startdate                                  DateTime?         @db.Date
+  enddate                                    DateTime?         @db.Date
+  districts                                  String[]          @default([])
+  profile                                    Json              @default("{}")
   avatar                                     String?
-  muted                                      String[]         @default([])
-  resume_on                                  DateTime?        @db.Date
-  asset_account_avatarToasset                asset?           @relation("account_avatarToasset", fields: [avatar], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  city_account_cityTocity                    city?            @relation("account_cityTocity", fields: [city], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  muted                                      String[]          @default([])
+  resume_on                                  DateTime?         @db.Date
+  asset_account_avatarToasset                asset?            @relation("account_avatarToasset", fields: [avatar], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  city_account_cityTocity                    city?             @relation("account_cityTocity", fields: [city], references: [id], onDelete: NoAction, onUpdate: NoAction)
   activity                                   activity[]
   applicant                                  applicant[]
-  asset_asset_uidToaccount                   asset[]          @relation("asset_uidToaccount")
+  asset_asset_uidToaccount                   asset[]           @relation("asset_uidToaccount")
   audit                                      audit[]
   ballot                                     ballot[]
-  blocked_blocked_dstToaccount               blocked[]        @relation("blocked_dstToaccount")
-  blocked_blocked_srcToaccount               blocked[]        @relation("blocked_srcToaccount")
+  blocked_blocked_dstToaccount               blocked[]         @relation("blocked_dstToaccount")
+  blocked_blocked_srcToaccount               blocked[]         @relation("blocked_srcToaccount")
   bond                                       bond[]
-  bond_event_bond_event_authorToaccount      bond_event[]     @relation("bond_event_authorToaccount")
-  bond_event_bond_event_resolved_byToaccount bond_event[]     @relation("bond_event_resolved_byToaccount")
-  candidate_candidate_targetToaccount        candidate[]      @relation("candidate_targetToaccount")
-  candidate_candidate_uidToaccount           candidate[]      @relation("candidate_uidToaccount")
+  bond_event_bond_event_authorToaccount      bond_event[]      @relation("bond_event_authorToaccount")
+  bond_event_bond_event_resolved_byToaccount bond_event[]      @relation("bond_event_resolved_byToaccount")
+  candidate_candidate_targetToaccount        candidate[]       @relation("candidate_targetToaccount")
+  candidate_candidate_uidToaccount           candidate[]       @relation("candidate_uidToaccount")
   candidate_hit                              candidate_hit[]
-  chat_chat_aToaccount                       chat[]           @relation("chat_aToaccount")
-  chat_chat_bToaccount                       chat[]           @relation("chat_bToaccount")
+  chat_chat_aToaccount                       chat[]            @relation("chat_aToaccount")
+  chat_chat_bToaccount                       chat[]            @relation("chat_bToaccount")
   comparison                                 comparison[]
+  departure_check                            departure_check[]
   discussion                                 discussion[]
   event                                      event[]
   feedback                                   feedback[]
   import_log                                 import_log[]
-  interest_interest_dstToaccount             interest[]       @relation("interest_dstToaccount")
-  interest_interest_srcToaccount             interest[]       @relation("interest_srcToaccount")
+  interest_interest_dstToaccount             interest[]        @relation("interest_dstToaccount")
+  interest_interest_srcToaccount             interest[]        @relation("interest_srcToaccount")
   introduction                               introduction[]
   invite                                     invite[]
   join_link                                  join_link[]
@@ -66,17 +67,17 @@ model account {
   occurrence                                 occurrence[]
   reaction                                   reaction[]
   reader                                     reader[]
-  repayment_repayment_recipientToaccount     repayment[]      @relation("repayment_recipientToaccount")
-  repayment_repayment_senderToaccount        repayment[]      @relation("repayment_senderToaccount")
-  report_report_assignedToaccount            report[]         @relation("report_assignedToaccount")
+  repayment_repayment_recipientToaccount     repayment[]       @relation("repayment_recipientToaccount")
+  repayment_repayment_senderToaccount        repayment[]       @relation("repayment_senderToaccount")
+  report_report_assignedToaccount            report[]          @relation("report_assignedToaccount")
   report                                     report[]
-  request_request_proposerToaccount          request[]        @relation("request_proposerToaccount")
-  request_request_uidToaccount               request[]        @relation("request_uidToaccount")
+  request_request_proposerToaccount          request[]         @relation("request_proposerToaccount")
+  request_request_uidToaccount               request[]         @relation("request_uidToaccount")
   request_action                             request_action[]
   request_note                               request_note[]
   routine                                    routine[]
-  routine_routine_payerToaccount             routine[]        @relation("routine_payerToaccount")
-  saved_saved_responsibleToaccount           saved[]          @relation("saved_responsibleToaccount")
+  routine_routine_payerToaccount             routine[]         @relation("routine_payerToaccount")
+  saved_saved_responsibleToaccount           saved[]           @relation("saved_responsibleToaccount")
   saved                                      saved[]
   saved_label                                saved_label[]
   search                                     search[]
@@ -86,20 +87,24 @@ model account {
   vacancy                                    vacancy[]
   visit_check                                visit_check[]
   vote                                       vote[]
-  work_item_work_item_authorToaccount        work_item[]      @relation("work_item_authorToaccount")
-  work_item_work_item_ownerToaccount         work_item[]      @relation("work_item_ownerToaccount")
+  work_item_work_item_authorToaccount        work_item[]       @relation("work_item_authorToaccount")
+  work_item_work_item_ownerToaccount         work_item[]       @relation("work_item_ownerToaccount")
   work_log                                   work_log[]
 
   @@index([city, state, budget, startdate, enddate], map: "discovery")
 }
 
 model asset {
-  id                            String    @id
+  id                            String     @id
   uid                           String
-  purpose                       String    @default("photo")
-  created                       DateTime  @default(now()) @db.Timestamptz(6)
-  account_account_avatarToasset account[] @relation("account_avatarToasset")
-  account_asset_uidToaccount    account   @relation("asset_uidToaccount", fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  purpose                       String     @default("photo")
+  created                       DateTime   @default(now()) @db.Timestamptz(6)
+  receipt                       String?
+  external_id                   String?
+  account_account_avatarToasset account[]  @relation("account_avatarToasset")
+  saved                         saved?     @relation(fields: [external_id], references: [id], onUpdate: NoAction)
+  work_item                     work_item? @relation(fields: [receipt], references: [id], onUpdate: NoAction)
+  account_asset_uidToaccount    account    @relation("asset_uidToaccount", fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
   message                       message?
 }
 
@@ -364,6 +369,7 @@ model saved {
   ext                                Json          @default("{}")
   ext_version                        Int           @default(1)
   allocation                         allocation?
+  asset                              asset[]
   discussion                         discussion[]
   team                               team?         @relation(fields: [gid], references: [id], onDelete: NoAction, onUpdate: NoAction)
   listing                            listing?      @relation(fields: [lid], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -732,6 +738,7 @@ model work_item {
   method                            String      @default("Поровну")
   shares                            Int[]
   origin                            String?
+  asset                             asset[]
   ballot                            ballot[]
   occurrence                        occurrence?
   account_work_item_authorToaccount account     @relation("work_item_authorToaccount", fields: [author], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -856,19 +863,20 @@ model stage_event {
 }
 
 model tenure {
-  id             String           @id @default(dbgenerated("(gen_random_uuid())::text"))
-  gid            String
-  epoch          Int
-  people         String[]
-  started        DateTime         @default(now()) @db.Timestamptz(6)
-  ended          DateTime?        @db.Timestamptz(6)
-  bond           bond[]
-  comparison     comparison[]
-  repayment      repayment[]
-  routine        routine[]
-  spending_limit spending_limit[]
-  team           team             @relation(fields: [gid], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  vacancy        vacancy?
+  id              String            @id @default(dbgenerated("(gen_random_uuid())::text"))
+  gid             String
+  epoch           Int
+  people          String[]
+  started         DateTime          @default(now()) @db.Timestamptz(6)
+  ended           DateTime?         @db.Timestamptz(6)
+  bond            bond[]
+  comparison      comparison[]
+  departure_check departure_check[]
+  repayment       repayment[]
+  routine         routine[]
+  spending_limit  spending_limit[]
+  team            team              @relation(fields: [gid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  vacancy         vacancy?
 
   @@unique([gid, epoch])
   @@index([people], map: "past_members", type: Gin)
@@ -948,6 +956,7 @@ model comparison {
   title   String
   items   String[]
   created DateTime @default(now()) @db.Timestamptz(6)
+  version Int      @default(1)
   tenure  tenure?  @relation(fields: [period], references: [id], onDelete: NoAction, onUpdate: NoAction)
   account account  @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
@@ -979,4 +988,14 @@ model vacancy {
   applicant applicant[]
   account   account     @relation(fields: [leaver], references: [id], onDelete: NoAction, onUpdate: NoAction)
   tenure    tenure      @relation(fields: [period], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model departure_check {
+  period  String
+  uid     String
+  task    String
+  tenure  tenure  @relation(fields: [period], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  account account @relation(fields: [uid], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([period, uid, task])
 }

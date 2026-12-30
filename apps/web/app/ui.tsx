@@ -175,6 +175,7 @@ export function Fields({
   );
 }
 export function Form({
+  saved,
   fields,
   path,
   extra,
@@ -182,6 +183,7 @@ export function Form({
   title,
   value,
 }: {
+  saved?: (data: FormData) => void;
   fields: Field[];
   path: string;
   extra?: Data;
@@ -201,8 +203,10 @@ export function Form({
             { ...Object.fromEntries(new FormData(form)), ...extra },
             next,
           )
-        )
+        ) {
+          saved?.(new FormData(form));
           form.reset();
+        }
       }}
     >
       <Fields fields={fields} value={value} />

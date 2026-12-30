@@ -380,7 +380,8 @@ const linkFields: Field[] = [
   ],
 ];
 export function Saved({ me, g, group = false, leader }: Data) {
-  const [ids, set] = useState<string[]>([]);
+  const [ids, set] = useState<string[]>([]),
+    [collection, selectSet] = useState<Data | null>(null);
   const [stage, filterStage] = useState(""),
     [compact, toggle] = useState(false);
   const [filter, search] = useState("");
@@ -455,7 +456,12 @@ export function Saved({ me, g, group = false, leader }: Data) {
             <>
               <h3>{x.title}</h3>
               {x.items.length ? (
-                <button onClick={() => set(x.items)}>
+                <button
+                  onClick={() => {
+                    set(x.items);
+                    selectSet(x);
+                  }}
+                >
                   Открыть · {x.items.length}
                 </button>
               ) : (
@@ -473,11 +479,36 @@ export function Saved({ me, g, group = false, leader }: Data) {
           <h2>Сравнение · {ids.length} из 3</h2>
           <Form
             path="comparisons"
-            title="Сохранить набор"
+            key={collection ? collection.id + collection.version : "new"}
+            saved={(data) => {
+              if (collection)
+                selectSet({
+                  ...collection,
+                  version: collection.version + 1,
+                  title: data.get("title"),
+                });
+            }}
+            value={collection ?? {}}
+            title={collection ? "Обновить набор" : "Сохранить набор"}
             fields={[["title", "Название сравнения", "text"]]}
-            extra={{ ids, group }}
+            extra={{
+              ids,
+              group,
+              id: collection?.id,
+              version: collection?.version,
+            }}
           />
-          <button onClick={() => set([])}>Очистить выбор</button>
+          {collection && (
+            <button onClick={() => selectSet(null)}>Сохранить как новый</button>
+          )}
+          <button
+            onClick={() => {
+              set([]);
+              selectSet(null);
+            }}
+          >
+            Очистить выбор
+          </button>
           <Compare ids={ids} group={group} />
         </>
       )}
@@ -837,6 +868,18 @@ function Compare({ ids, group }: { ids: string[]; group: boolean }) {
       ?.filter((x) => ["Переезд", "Покупки"].includes(x.kind))
       .reduce((acc, x) => acc + x.planned, 0) || 0;
   if (!result.data) return <p>{result.error?.message || "Загрузка…"}</p>;
+  const diff = (get: (r: Data) => unknown) =>
+    new Set(result.data?.map(get)).size > 1;
+  const differences = [
+    ["Аренда", diff((r) => r.rent)],
+    ["Район", diff((r) => r.district)],
+    ["Площадь", diff((r) => r.details.area)],
+    ["Залог", diff((r) => r.details.deposit)],
+    ["Срок", diff((r) => r.details.months)],
+    ["Въезд", diff((r) => r.available)],
+  ]
+    .filter((x) => x[1])
+    .map((x) => x[0]);
   return (
     <section className="cards">
       {result.data.map((x) => {
@@ -844,6 +887,10 @@ function Compare({ ids, group }: { ids: string[]; group: boolean }) {
         return (
           <article key={x.id}>
             <h3>{x.title}</h3>
+            {!!differences.length && (
+              <small>Различаются · {differences.join(", ")}</small>
+            )}
+            <p>Совместная аренда · {x.details.sharing || "Уточнить"}</p>
             {x.external && (
               <>
                 <strong>

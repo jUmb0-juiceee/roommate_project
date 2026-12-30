@@ -90,7 +90,13 @@ async function period(uid: string, group: boolean) {
 const ids = z.array(id).min(1).max(3);
 route(
   "POST comparisons",
-  z.strictObject({ title: text, ids, group: z.boolean() }),
+  z.strictObject({
+    title: text,
+    ids,
+    group: z.boolean(),
+    id: id.optional(),
+    version: z.number().int().optional(),
+  }),
   async (d, u) => {
     const tid = await period(u.id, d.group);
     check(
@@ -100,6 +106,10 @@ route(
         )
       ).length === d.ids.length,
     );
+    if (d.id)
+      return one(
+        sql`update comparison set title=${d.title},items=${d.ids}::text[],version=version+1 where id=${d.id} and uid=${u.id} and period is not distinct from ${tid}::text and version=${d.version ?? 0}::int returning id`,
+      );
     return one(
       sql`insert into comparison(uid,period,title,items) values(${u.id},${tid},${d.title},${d.ids}::text[]) returning id`,
     );
@@ -111,7 +121,7 @@ route(
   async (d, u) => {
     const tid = await period(u.id, d.group === "1");
     return query(
-      sql`select id,title,array(select s.id from saved s where s.id=any(c.items) and ${tid ? sql`s.gid=(select gid from tenure where id=${tid})` : sql`s.gid is null and s.uid=${u.id}`}) items from comparison c where uid=${u.id} and period is not distinct from ${tid}::text order by created desc limit 20 offset ${20 * d.page}`,
+      sql`select id,title,version,array(select s.id from saved s where s.id=any(c.items) and ${tid ? sql`s.gid=(select gid from tenure where id=${tid})` : sql`s.gid is null and s.uid=${u.id}`}) items from comparison c where uid=${u.id} and period is not distinct from ${tid}::text order by created desc limit 20 offset ${20 * d.page}`,
     );
   },
 );

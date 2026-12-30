@@ -3,7 +3,11 @@ import { Routines } from "./routines";
 import { useState, useRef } from "react";
 import { useAction, useData, Data, Act } from "./ui";
 import { money } from "./workspace";
-import { categories, csvReport } from "../../../packages/contracts/ledger";
+import {
+  departureTasks,
+  categories,
+  csvReport,
+} from "../../../packages/contracts/ledger";
 function pages(i: number, set: (n: number) => void, n: number) {
   return (
     <div className="row">
@@ -576,6 +580,43 @@ function Settlement({ t, me, enabled }: Data) {
             </div>
           ))}
           <Download title="Итоги при выезде" rows={rows} />
+          <details>
+            <summary>Вещи, покупки и обязанности</summary>
+            {s.handover.slice(0, 30).map((w: Data, j: number) => (
+              <p key={j}>
+                {w.kind} · {w.title} · {name(w.owner) ?? "Без ответственного"} ·{" "}
+                {w.state}
+              </p>
+            ))}
+            {!s.handover.length && <p>Записей нет</p>}
+            {s.handover.length > 30 && (
+              <p>
+                Первые 30 записей. Остальные доступны в соответствующих
+                разделах.
+              </p>
+            )}
+          </details>
+          {uid === me.id && (
+            <fieldset>
+              <legend>Мой список перед выездом</legend>
+              {departureTasks.map((task) => (
+                <label key={task}>
+                  <input
+                    type="checkbox"
+                    checked={s.checklist.includes(task)}
+                    onChange={(e) =>
+                      send("settlement/check", {
+                        period: t.id,
+                        task,
+                        done: e.target.checked,
+                      })
+                    }
+                  />
+                  {task}
+                </label>
+              ))}
+            </fieldset>
+          )}
           {!b && !t.ended && enabled && (
             <form
               onSubmit={(e) => {
