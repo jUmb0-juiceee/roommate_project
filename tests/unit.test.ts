@@ -153,3 +153,43 @@ test("custom split requires all current members and current revision", () => {
     "Не подходит",
   );
 });
+
+test("group limits use full price and preferences stay soft", () => {
+  const l = {
+    city: a.city,
+    district: "Центр",
+    kind: "Место",
+    rent: 20000,
+    capacity: 2,
+    details: {
+      regular: 100,
+      utility: 200,
+      utilities: "Отдельно",
+      fee: "Нет",
+      deposit: 0,
+      once: 0,
+    },
+  };
+  const person = {
+    ...a,
+    basis: "Все расходы",
+    name: "Тест",
+    entry: 50000,
+    districtRule: "Желательно",
+    districts: ["Север"],
+    groupLimits: { district: "Центр", max: 40300 },
+  };
+  const valid = cost(l, 2, [person, person]);
+  expect(valid.conflicts).toEqual([]);
+  expect(valid.reasons.join(" ")).toContain("предпочтительный район");
+  expect(cost({ ...l, rent: 20001 }, 2, [person, person]).fit).toBe(
+    "Не подходит",
+  );
+});
+test("private social preferences have no ranking impact", () => {
+  const b = { ...a, social: "Люблю общение" };
+  expect(match({ ...a, social: "По ситуации", hidden: ["social"] }, b)).toEqual(
+    match(a, b),
+  );
+  expect(match({ ...a, social: "По ситуации" }, b)?.score).toBeLessThan(100);
+});

@@ -49,3 +49,36 @@ test("settings forms and private manual tracker", async ({ page }) => {
     page.getByText(/со слов пользователя · Связались/),
   ).toBeVisible();
 });
+
+test("mobile task from group to calendar with access after reload", async ({
+  page,
+}) => {
+  await user(page, "Ирина");
+  await page.setViewportSize({ width: 375, height: 840 });
+  await page.goto("/group");
+  await page.getByRole("button", { name: "Создать группу" }).click();
+  const tasks = page.getByRole("button", { name: "Задачи", exact: true });
+  await tasks.click();
+  await page.getByText("Новая запись", { exact: true }).click();
+  await page
+    .getByLabel("Название", { exact: true })
+    .fill("Подготовить коробки");
+  await page.locator("form input[name=due]").fill("2099-01-03");
+  await page.getByRole("button", { name: "Добавить · Задачи" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Подготовить коробки" }),
+  ).toBeVisible();
+  await page.reload();
+  await page.getByText("Календарь · ближайшие события").click();
+  await expect(
+    page.getByRole("link", { name: /Подготовить коробки/ }),
+  ).toBeVisible();
+  await tasks.click();
+  await page.getByRole("button", { name: "Готово", exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: /Подготовить коробки/ }),
+  ).toHaveCount(0);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(375);
+});

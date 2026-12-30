@@ -15,7 +15,7 @@ async function main() {
   )
     throw Error("Requires development DEMO_MODE and room_demo");
   if (await first(sql`select id from account where id=${id(1)}`))
-    return console.log("Demo already installed");
+    return expand();
   const password = await hash("Roommate!2026");
   const districts = (
     await one(sql`select districts from city where id=${city}`)
@@ -160,5 +160,102 @@ async function main() {
     );
   });
   console.log("Demo installed");
+  await expand();
 }
 main().finally(() => db.$disconnect());
+
+async function expand() {
+  if (await first(sql`select name from demo_extension where name='v03'`))
+    return console.log("Demo already installed");
+  const password = await hash("Roommate!2026");
+  await atomic(async () => {
+    const flag = await first(
+      sql`insert into demo_extension values('v03') on conflict do nothing returning name`,
+    );
+    if (!flag) return;
+    const logins = ["intro", "intro2", "pair", "pair2", "home", "home2"];
+    for (const [i, login] of logins.entries()) {
+      const name = ["Лена", "Саша", "Илья", "Аня", "Вера", "Ян"][i];
+      const p = complete.parse({
+        name,
+        city,
+        age: 24 + i,
+        bio: "Ищу спокойных соседей. Люблю готовить и гулять.",
+        social: "По ситуации",
+        interests: i % 2 ? "Шахматы, прогулки" : "Шахматы, кино",
+        work: "Учёба и работа",
+        districts: ["Невский", "Центральный"],
+        districtRule: "Желательно",
+        goal: i === 4 ? "Ищу замену" : "Сосед",
+        size: "2 или 3",
+        budget: 39000 + i * 500,
+        entry: 99000,
+        basis: "Все расходы",
+        startdate: date(8),
+        enddate: date(54),
+        min: 6,
+        max: 12,
+        sleep: "Ранний",
+        sleepRule: "Желательно",
+        noise: "2",
+        noiseRule: "Желательно",
+        clean: "2",
+        cleanRule: "Желательно",
+        guests: "2",
+        guestsRule: "Желательно",
+        pet: "Нет",
+        pets: "Можно",
+        smoke: "Нет",
+        smoking: "Нельзя",
+      });
+      await query(
+        sql`insert into account(id,name,email,hash,state,city,districts,budget,startdate,enddate,profile) values(${id(300 + i)},${name},${login + "@room.test"},${password},'Активна',${city},${p.districts}::text[],${p.budget}::int,${p.startdate}::date,${p.enddate}::date,${JSON.stringify(p)}::jsonb)`,
+      );
+    }
+    await query(
+      sql`insert into chat(id,kind,a,b) values(${id(330)},'Личный',${id(300)},${id(301)})`,
+    );
+    await query(
+      sql`insert into reader(cid,uid) values(${id(330)},${id(300)}),(${id(330)},${id(301)})`,
+    );
+    await query(
+      sql`insert into message(cid,uid,body) values(${id(330)},${id(301)},'Привет! Обсудим режим дня и гостей?')`,
+    );
+    for (const i of [302, 304]) {
+      const gid = id(i + 30),
+        members = [id(i), id(i + 1)];
+      await query(sql`insert into chat(id,kind) values(${gid},'Группа')`);
+      await query(
+        sql`insert into team(id,leader,living,recruiting) values(${gid},${members[0]},${i === 304},${i === 302 ? members : []}::text[])`,
+      );
+      for (const uid of members) {
+        await query(sql`insert into member(uid,gid) values(${uid},${gid})`);
+        await query(sql`insert into reader(cid,uid) values(${gid},${uid})`);
+      }
+      if (i === 304)
+        await query(
+          sql`update member set leaves_on=${date(45)}::date where uid=${members[1]}`,
+        );
+      for (const [kind, title, amount, days] of (i === 302
+        ? [
+            ["Задачи", "Согласовать время просмотра", 0, 2],
+            ["Переезд", "Заказать машину", 450000, 18],
+            ["Голосования", "Когда удобнее смотреть квартиру?", 0, 1],
+          ]
+        : [
+            ["Расходы", "Интернет", 95000, 0],
+            ["Покупки", "Средство для мытья посуды", 23000, 1],
+            ["Обязанности", "Уборка кухни", 0, 2],
+            ["Правила", "Тишина после 23 часов", 0, 4],
+          ]) as [string, string, number, number][]) {
+        await query(
+          sql`insert into work_item(gid,epoch,author,kind,title,body,owner,due,priority,amount,options,participants,nonce) values(${gid},1,${members[0]},${kind},${title},'',${members[0]},${date(days)}::date,'Обычный',${amount}::int,${kind === "Голосования" ? ["Утром", "Вечером"] : []}::text[],${members}::text[],${kind})`,
+        );
+      }
+    }
+    await query(
+      sql`insert into saved(uid,gid,lid,revision) select ${id(302)},${id(332)},id,revision from listing where owner=${id(4)} and state='Опубликовано' and expires>now() and capacity>=2 order by id limit 2`,
+    );
+  });
+  console.log("Demo v0.3 installed");
+}

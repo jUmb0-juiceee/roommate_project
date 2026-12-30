@@ -11,6 +11,9 @@ try {
     ["owner", "/listings", "article"],
     ["team", "/group", "article"],
     ["admin", "/admin", "summary"],
+    ["intro", "/messages?id=aaaa0000-0000-4000-8000-000000000330", "article"],
+    ["pair", "/group", "article"],
+    ["home", "/group", "article"],
   ]) {
     const page = await browser.newPage({ baseURL: url });
     const errors = [];
@@ -30,7 +33,27 @@ try {
     });
     await expect(page.getByText(/Демонстрационные данные/)).toBeVisible();
     await expect(page.getByText("Загрузка…", { exact: true })).toHaveCount(0);
-    await page.screenshot({ path: "docs/screens/v02-" + login + ".png" });
+    if (login === "pair" || login === "home") {
+      const tab = login === "pair" ? "Переезд" : "Расходы";
+      await page.getByRole("button", { name: tab, exact: true }).click();
+      await expect(
+        page.getByRole("heading", {
+          name: login === "pair" ? "Заказать машину" : "Интернет",
+        }),
+      ).toBeVisible();
+      await page
+        .getByText("План группы", { exact: true })
+        .scrollIntoViewIfNeeded();
+    }
+    if (login === "intro") {
+      await page.getByText("Знакомство · вопросы и встреча").click();
+      await expect(page.getByText("Опрос для двоих")).toBeVisible();
+    }
+    if (["intro", "pair", "home"].includes(login))
+      await page.screenshot({
+        path: "docs/screens/v03-" + login + ".png",
+        fullPage: true,
+      });
     expect(errors).toEqual([]);
     const response = await page.request.post("/api/v1/auth/logout", {
       headers: { origin: url, "x-roommate": "1" },
