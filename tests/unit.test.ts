@@ -193,3 +193,12 @@ test("private social preferences have no ranking impact", () => {
   );
   expect(match({ ...a, social: "По ситуации" }, b)?.score).toBeLessThan(100);
 });
+
+import { distribute } from "../packages/contracts/split";
+test("percentage allocation conserves every kopeck and breaks ties predictably", () => {
+  expect(distribute(10001, [5000, 5000])).toEqual([5001, 5000]);
+  expect(distribute(100, [3333, 3333, 3334])).toEqual([33, 33, 34]);
+  expect(distribute(5999999999, [1000, 9000])).toEqual([600000000, 5399999999]);
+  expect(() => distribute(1, [3333, 3333, 3333])).toThrow();
+  expect(() => distribute(1, [-1, 10001])).toThrow();
+});

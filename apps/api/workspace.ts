@@ -252,3 +252,10 @@ route("GET agenda", empty, async (_, u) =>
  union all select r.id,'Просмотр',l.title,r.slot,'/applications?id='||r.id from request r join listing l on l.id=r.lid where r.state='Просмотр подтверждён' and not r.done and r.slot>=now() and (l.owner=${u.id} or (${u.id}=any(r.participants) and (r.gid is null or exists(select from member where gid=r.gid and uid=${u.id}))))
  ) v order by slot,id limit 100`),
 );
+
+route("GET plan/summary", empty, async (_, u) => {
+  const g = await membership(u.id);
+  return query(
+    sql`select w.kind,count(*)::int total,count(*) filter(where w.state in ('Готово','Куплено','Завершено'))::int finished,coalesce(sum(amount) filter(where w.state in ('Открыто','В работе')),0)::float planned from work_item w join module f on f.name=w.kind and f.enabled where w.gid=${g.id} and w.epoch=${g.epoch}::int and w.state<>'Отменено' and w.kind<>'Расходы' group by w.kind order by w.kind`,
+  );
+});

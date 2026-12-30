@@ -27,6 +27,8 @@ route("GET allocation", byId, async (d, u) => {
   return {
     revision: l.revision,
     total: c.monthly,
+    rent: c.rent,
+    deposit: c.entryUnknown ? null : l.details.deposit * 100,
     extraTotal: c.entryUnknown ? null : c.entry - c.monthly,
     proposal,
     members: members.map((m, i) => ({

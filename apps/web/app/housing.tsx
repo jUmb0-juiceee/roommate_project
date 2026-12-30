@@ -689,6 +689,11 @@ function Compare({ ids, group }: { ids: string[]; group: boolean }) {
     "compare?ids=" + ids.join(",") + (group ? "&group=1" : ""),
     group,
   );
+  const plan = useData<Data[]>(group ? "plan/summary" : "", group);
+  const extras =
+    plan.data
+      ?.filter((x) => ["Переезд", "Покупки"].includes(x.kind))
+      .reduce((acc, x) => acc + x.planned, 0) || 0;
   if (!result.data) return <p>{result.error?.message || "Загрузка…"}</p>;
   return (
     <section className="cards">
@@ -733,6 +738,13 @@ function Compare({ ids, group }: { ids: string[]; group: boolean }) {
                     </span>
                   ))}
                 </p>
+                {extras > 0 && (
+                  <p>
+                    С переездом и покупками · {c.entryUnknown ? "от " : ""}
+                    {rub(c.entry + extras)}. Из них {rub(extras)} по плану
+                    группы, без изменения долей.
+                  </p>
+                )}
                 {c.entryUnknown && <strong>Уточните расходы</strong>}
               </>
             ) : (

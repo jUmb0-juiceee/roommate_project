@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { distribute } from "../../../packages/contracts/split";
 import { Act, List, Form, Data, useAction, useData } from "./ui";
 export function Settings() {
   const q = useData("preferences"),
@@ -186,16 +188,136 @@ export function Agreement({ me, g }: Data) {
     </details>
   );
 }
+function Ratio({ a, id }: Data) {
+  const send = useAction();
+  const n = a.members.length;
+  const items = [
+    ["Аренда", a.rent],
+    ["КУ и регулярные", a.total - a.rent],
+    ["Залог", a.deposit],
+    ["Остальные разовые", a.extraTotal - a.deposit],
+  ] as [string, number][];
+  const [rates, set] = useState<string[][]>(() =>
+    items.map(() =>
+      a.members.map((_: Data, i: number) =>
+        String((Math.floor(10000 / n) + Number(i < 10000 % n)) / 100),
+      ),
+    ),
+  );
+  const split = items.map(([, sum], i) => {
+    try {
+      return sum
+        ? distribute(
+            sum,
+            rates[i].map((x) => (x === "" ? NaN : Math.round(Number(x) * 100))),
+          )
+        : Array(n).fill(0);
+    } catch {
+      return null;
+    }
+  });
+  const parts = (offset: number) =>
+    Object.fromEntries(
+      a.members.map((m: Data, i: number) => [
+        m.id,
+        (split[offset]?.[i] || 0) + (split[offset + 1]?.[i] || 0),
+      ]),
+    );
+  const valid = split.every(Boolean);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid)
+          void send("allocation", {
+            id,
+            revision: a.revision,
+            version: a.proposal?.version || 0,
+            shares: parts(0),
+            extras: a.extraTotal == null ? undefined : parts(2),
+          });
+      }}
+    >
+      {items.map(
+        ([label, sum], i) =>
+          !!sum && (
+            <fieldset key={label}>
+              <legend>
+                {label} · {sum / 100} ₽
+              </legend>
+              {a.members.map((m: Data, j: number) => (
+                <label key={m.id}>
+                  {m.name}, %
+                  <input
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    max={100}
+                    required
+                    value={rates[i][j]}
+                    onChange={(e) =>
+                      set(
+                        rates.map((row, k) =>
+                          i !== k
+                            ? row
+                            : row.map((v, l) => (l === j ? e.target.value : v)),
+                        ),
+                      )
+                    }
+                  />
+                </label>
+              ))}
+              {!split[i] && <p role="alert">Нужно ровно 100%</p>}
+            </fieldset>
+          ),
+      )}
+      {a.extraTotal == null && (
+        <p>Разовые расходы неизвестны, согласуем только месяц.</p>
+      )}
+      {valid &&
+        a.members.map((m: Data) => (
+          <p key={m.id}>
+            {m.name} · {parts(0)[m.id] / 100} ₽ в месяц{" "}
+            {a.extraTotal != null && "и " + parts(2)[m.id] / 100 + " ₽ разово"}
+          </p>
+        ))}
+      <small>
+        Сохраняются итоговые суммы в копейках. Остаток получают участники с
+        наибольшей дробной частью. Изменение согласованных долей остановит
+        заявку до подтверждения просмотра.
+      </small>
+      <button disabled={!valid}>Предложить рассчитанные суммы</button>
+    </form>
+  );
+}
 export function Allocation({ id, me }: Data) {
+  const [ratio, setRatio] = useState(false);
   const q = useData("allocation?id=" + id, true),
     send = useAction();
   const a = q.data;
+  const formKey =
+    a &&
+    [
+      a.revision,
+      a.proposal?.version || 0,
+      ...a.members.map((m: Data) => m.id),
+    ].join("/");
   return (
     <details>
       <summary>Предложить свои доли</summary>
-      {a ? (
+      <label>
+        <input
+          type="checkbox"
+          checked={ratio}
+          onChange={(e) => setRatio(e.target.checked)}
+        />{" "}
+        Делить расходы по процентам
+      </label>
+      {ratio && a ? (
+        <Ratio key={formKey} a={a} id={id} />
+      ) : a ? (
         <form
-          key={a.proposal?.version || 0}
+          key={formKey}
           onSubmit={(e) => {
             e.preventDefault();
             const shares = Object.fromEntries(

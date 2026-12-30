@@ -364,10 +364,17 @@ function Section({ g, kind, me }: Data) {
 export function Workspace({ g, me }: Data) {
   const q = useData<Data[]>("modules", true),
     [kind, set] = useState("");
+  const stats = useData<Data[]>("plan/summary", true);
   const choices = q.data?.filter((m) => m.enabled && ideas[m.name]) || [];
   return (
     <section>
       <h2>План группы</h2>
+      {stats.data?.map((x) => (
+        <p key={x.kind}>
+          {x.kind} · завершено {x.finished} из {x.total}{" "}
+          {x.planned > 0 && " · осталось по плану " + money(x.planned)}
+        </p>
+      ))}
       <p>
         После смены состава начинается новый план. Сохраните нужные сведения до
         изменения состава.

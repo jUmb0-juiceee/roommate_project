@@ -122,12 +122,20 @@ test("team workspace isolates plans, hides ballots and balances exact cents", as
     ...add("Покупки"),
     amount: 3200,
   });
+  const plan = async () =>
+    await (await a.request.get("/api/v1/plan/summary")).json();
+  expect(await plan()).toContainEqual(
+    expect.objectContaining({ kind: "Покупки", planned: 3200 }),
+  );
   const purchase = { id: buy.id, action: "Куплено", version: 1 };
   const results = await Promise.all(
     [a, b].map((p) => post(p.request, "workspace/action", purchase)),
   );
   expect(results.filter((x) => x.ok())).toHaveLength(1);
   expect((await balance()).transfers[0].amount).toBe(1600);
+  expect(await plan()).toContainEqual(
+    expect.objectContaining({ kind: "Покупки", planned: 0, finished: 1 }),
+  );
   const task = await ok(a.request, "workspace", {
     ...add("Переезд"),
     owner: y,
