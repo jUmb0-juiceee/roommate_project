@@ -86,7 +86,17 @@ export function Journey({ params, me }: Data) {
             )}
             <p>{r.details.body}</p>
             <small>Удобное время · {r.details.slots}</small>
-            {r.slot && (
+            {r.proposals?.length > 1 && (
+              <p>
+                Варианты ·{" "}
+                {r.proposals
+                  .map((v: string) => new Date(v).toLocaleString("ru"))
+                  .join(" / ")}
+                . При общем согласии выбирается ближайший свободный вариант.
+                Если время занято, измените выбор. На просмотр отведён час.
+              </p>
+            )}
+            {r.slot && r.proposals?.length <= 1 && (
               <strong>
                 {new Date(r.slot).toLocaleString("ru")} · местное время
               </strong>
@@ -154,6 +164,39 @@ export function Journey({ params, me }: Data) {
             {r.cid && <a href={"/messages?id=" + r.cid}>Чат заявки →</a>}
             {r.actions.map((action: string) => {
               const data = { id: r.id, version: r.version, action };
+              if (action === "Подтвердить" && r.proposals?.length > 1)
+                return (
+                  <form
+                    key={r.version}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      send("applications/action", {
+                        ...data,
+                        choices: new FormData(e.currentTarget).getAll("choice"),
+                      });
+                    }}
+                  >
+                    <fieldset>
+                      <legend>
+                        Удобное время · оставьте пустым, если ничего не подходит
+                      </legend>
+                      {r.proposals
+                        .filter((v: string) => Date.parse(v) > Date.now())
+                        .map((v: string) => (
+                          <label key={v}>
+                            <input
+                              type="checkbox"
+                              name="choice"
+                              value={v}
+                              defaultChecked={r.mine?.includes(v)}
+                            />
+                            {new Date(v).toLocaleString("ru")}
+                          </label>
+                        ))}
+                    </fieldset>
+                    <button>Подтвердить выбор</button>
+                  </form>
+                );
               if (action === "Предложить время")
                 return (
                   <form
@@ -168,6 +211,10 @@ export function Journey({ params, me }: Data) {
                       send("applications/action", {
                         ...data,
                         slot: slot.toISOString(),
+                        choices: new FormData(e.currentTarget)
+                          .getAll("alternative")
+                          .filter(Boolean)
+                          .map((x) => new Date(String(x)).toISOString()),
                       });
                     }}
                   >
@@ -176,6 +223,15 @@ export function Journey({ params, me }: Data) {
                       {Intl.DateTimeFormat().resolvedOptions().timeZone}
                       <input name="slot" type="datetime-local" required />
                     </label>
+                    <details>
+                      <summary>Предложить дополнительные варианты</summary>
+                      {[2, 3, 4, 5].map((i) => (
+                        <label key={i}>
+                          Вариант {i}
+                          <input name="alternative" type="datetime-local" />
+                        </label>
+                      ))}
+                    </details>
                     <button>{action}</button>
                   </form>
                 );

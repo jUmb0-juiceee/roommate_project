@@ -149,7 +149,11 @@ function available(r: Row, uid: string) {
   if (r.state === sent && owner) list.push("Обсудить", "Отклонить");
   if (r.state === open && canSuggest) list.push("Предложить время");
   if (r.state === proposed) {
-    if (!approved && r.slot.getTime() > Date.now()) list.push("Подтвердить");
+    if (
+      (!approved || (r.proposals?.length > 1 && r.proposer !== uid)) &&
+      r.slot.getTime() > Date.now()
+    )
+      list.push("Подтвердить");
     list.push("Перенести");
   }
   if (r.state === confirmed) {
@@ -169,7 +173,7 @@ route(
   }),
   async (f, u) => {
     const rows =
-      await query(sql`select (select body from request_note where rid=r.id and uid=${u.id}) private_note,r.id,r.uid,r.gid,r.version,r.state,r.slot,r.details,r.cid,r.done,r.approvals,cardinality(r.negative) negatives,array(select item from visit_check where uid=${u.id} and rid=r.id) checks,r.participants,l.owner,l.title,(l.state='Опубликовано' and l.expires>now() and l.revision=r.revision) live from request r join listing l on l.id=r.lid where ${access(u.id)}
+      await query(sql`select (select body from request_note where rid=r.id and uid=${u.id}) private_note,r.proposals,r.proposer,r.preferences->${u.id}::text mine,r.id,r.uid,r.gid,r.version,r.state,r.slot,r.details,r.cid,r.done,r.approvals,cardinality(r.negative) negatives,array(select item from visit_check where uid=${u.id} and rid=r.id) checks,r.participants,l.owner,l.title,(l.state='Опубликовано' and l.expires>now() and l.revision=r.revision) live from request r join listing l on l.id=r.lid where ${access(u.id)}
  ${f.id ? sql`and r.id=${f.id}` : sql``}${f.scope ? sql`and (l.owner=${u.id})=${f.scope === "in"}` : sql``}
  order by (select max(id) from event where rid=r.id) desc,r.id limit 20 offset ${f.page * 20}`);
     return Promise.all(
@@ -195,6 +199,7 @@ route(
     version: revision,
     action: z.enum(actions),
     slot: z.iso.datetime().optional(),
+    choices: z.array(z.iso.datetime()).max(5).optional(),
     reason: text.optional(),
   }),
   async (d, u) => {
@@ -221,7 +226,16 @@ route(
       sql`insert into request_action values(${d.id},${d.version}::int,${u.id},jsonb_build_object('hash',${fingerprint}::text))`,
     );
     const all = [...r.participants, r.owner];
-    let { state, slot, proposer, cid, approvals, submitted } = r;
+    let {
+      state,
+      slot,
+      proposer,
+      cid,
+      approvals,
+      submitted,
+      proposals,
+      preferences,
+    } = r;
     const vote = (ids: string[]) => {
       approvals = [...approvals, u.id];
       return ids.every((x) => approvals.includes(x));
@@ -262,13 +276,55 @@ route(
           d.slot && Date.parse(d.slot) > Date.now(),
           "Выберите будущее время",
         );
-        slot = new Date(d.slot);
+        proposals = Array.from(
+          new Set(
+            [d.slot, ...(d.choices ?? [])].map((v) =>
+              new Date(v).toISOString(),
+            ),
+          ),
+        ).sort();
+        check(
+          proposals.length <= 5 &&
+            proposals.every((v: string) => Date.parse(v) > Date.now()),
+          "Выберите до пяти будущих вариантов",
+        );
+        slot = new Date(proposals[proposals.length - 1]);
+        preferences = { [u.id]: proposals };
         proposer = u.id;
         state = proposed;
         break;
       case "Подтвердить":
         check(slot.getTime() > Date.now(), "Время прошло, предложите другое");
-        if (vote(all)) state = confirmed;
+        if (proposals.length > 1) {
+          check(
+            d.choices &&
+              d.choices.every(
+                (x) => proposals.includes(x) && Date.parse(x) > Date.now(),
+              ),
+            "Отметьте удобное время",
+          );
+          preferences[u.id] = d.choices;
+          approvals = all.filter((x) => preferences[x]?.length);
+          const common = proposals.find(
+            (v: string) =>
+              Date.parse(v) > Date.now() &&
+              all.every((x) => preferences[x]?.includes(v)),
+          );
+          if (common) {
+            state = confirmed;
+            slot = new Date(common);
+          }
+        } else if (vote(all)) state = confirmed;
+        if (state === confirmed) {
+          const busy = await query(
+            sql`select r.id from request r join listing l on l.id=r.lid where r.id<>${r.id} and not r.done and r.state=${confirmed} and r.slot>${slot}::timestamptz-interval '1 hour' and r.slot<${slot}::timestamptz+interval '1 hour' and (r.lid=${r.lid} or l.owner=any(${all}::text[]) or r.participants && ${all}::text[]) limit 1`,
+          );
+          check(
+            !busy.length,
+            "Это время уже занято. Выберите вариант с интервалом от часа",
+          );
+        }
+
         break;
       case "Перенести":
         await query(sql`delete from visit_check where rid=${d.id}`);
@@ -295,12 +351,16 @@ route(
                 : "Расхождение ответов";
         break;
     }
+    if (state !== proposed) {
+      proposals = [];
+      preferences = {};
+    }
     if (state !== r.state) approvals = state === proposed ? [u.id] : [];
     const done = terminal.includes(state);
     if (done && cid)
       await query(sql`update chat set closed=true where id=${cid}`);
     await query(
-      sql`update request set negative=${r.negative}::text[],state=${state},slot=${slot}::timestamptz,proposer=${proposer},approvals=${approvals}::text[],submitted=${submitted},done=${done},cid=${cid},version=version+1 where id=${d.id}`,
+      sql`update request set proposals=${proposals}::text[],preferences=${JSON.stringify(preferences)}::jsonb,alerted=case when state=${confirmed} then alerted else false end,negative=${r.negative}::text[],state=${state},slot=${slot}::timestamptz,proposer=${proposer},approvals=${approvals}::text[],submitted=${submitted},done=${done},cid=${cid},version=version+1 where id=${d.id}`,
     );
     await record(
       { ...r, state, submitted },
@@ -309,7 +369,9 @@ route(
         u.name,
         d.action,
         r.state + " → " + state,
-        (slot || r.slot)?.toISOString(),
+        state === proposed
+          ? proposals.join(", ")
+          : (slot || r.slot)?.toISOString(),
         d.reason,
       ]
         .filter(Boolean)

@@ -31,8 +31,17 @@ export function maintain() {
       sql`l.expires<=now() and r.state not in ('Просмотр подтверждён','Посмотрели')`,
       "Истёк срок объявления",
     );
+    const visits = await query(
+      sql`update request r set alerted=true from listing l where l.id=r.lid and r.state='Просмотр подтверждён' and not r.done and not r.alerted and r.slot between now() and now()+interval '1 hour' returning r.id,r.participants,l.owner`,
+    );
+    for (const r of visits)
+      await notify(
+        [...r.participants, r.owner],
+        "Просмотр в ближайший час",
+        "/applications?id=" + r.id,
+      );
     const expired = await query(
-      sql`update request r set state='Обсуждение',slot=null,proposer=null,approvals='{}',version=version+1 from listing l where l.id=r.lid and r.state='Предложено время' and not done and slot<=now() returning r.id,r.participants,l.owner`,
+      sql`update request r set state='Обсуждение',proposals='{}',preferences='{}',slot=null,proposer=null,approvals='{}',version=version+1 from listing l where l.id=r.lid and r.state='Предложено время' and not done and slot<=now() returning r.id,r.participants,l.owner`,
     );
     for (const r of expired) {
       const reason = "Предложение времени истекло. Выберите новый слот";

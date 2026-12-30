@@ -144,8 +144,28 @@ test("C · shortlist, approvals, visit, result and manual link", async ({
     ...action,
     slot: new Date(Date.now() + 3600000).toISOString(),
   });
-  await click(a, "Подтвердить");
-  await click(b, "Подтвердить");
+  await click(a, "Перенести");
+  const options = [1, 3].map((h) =>
+    new Date(Date.now() + h * 3600000).toISOString(),
+  );
+  await ok(c.request, "applications/action", {
+    ...action,
+    version: (await current(c)).version,
+    slot: options[0],
+    choices: [options[1]],
+  });
+  const choose = async (p: typeof a, choices: string[]) =>
+    ok(p.request, "applications/action", {
+      id: r.id,
+      version: (await current(p)).version,
+      action: "Подтвердить",
+      choices,
+    });
+  await choose(a, [options[0]]);
+  await choose(b, [options[1]]);
+  expect((await current(c)).state).toBe("Предложено время");
+  await choose(a, options);
+  expect((await current(c)).slot).toBe(options[1]);
   expect((await current(c)).state).toBe("Просмотр подтверждён");
   expect(
     await (await a.request.get("/api/v1/calendar?id=" + r.id)).text(),
@@ -184,7 +204,7 @@ test("C · shortlist, approvals, visit, result and manual link", async ({
       });
     }
   expect((await current(c)).state).toBe("Заселились");
-  expect((await current(b)).events.length).toBe(12);
+  expect((await current(b)).events.length).toBe(15);
   const link = await ok(a.request, "bookmarks", {
     url: "https://example.org/h",
     price: 45000,
