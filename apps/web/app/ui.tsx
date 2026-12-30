@@ -1,5 +1,6 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { equipment } from "../../../packages/contracts";
 import { useState } from "react";
 export type Data = Record<string, any>;
 export async function api<T = Data>(path: string, body?: Data): Promise<T> {
@@ -155,7 +156,11 @@ export function Fields({
               <select {...props}>
                 <option value="">Выберите</option>
                 {type.map((v) => (
-                  <option key={v}>{v}</option>
+                  <option key={v} value={v}>
+                    {name === "equipment"
+                      ? equipment[v as keyof typeof equipment]
+                      : v}
+                  </option>
                 ))}
               </select>
             ) : type === "textarea" ? (

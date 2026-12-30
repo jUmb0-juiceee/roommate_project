@@ -22,11 +22,19 @@ test("CSV rights, validation, dry-run, replay and owner revision", async ({
   expect(
     (await load(csvTemplate.replace("55000", "-5"), false)).reports[0].error,
   ).toContain("rent");
+  const multiline = csvTemplate.replace(
+    "Две комнаты с мебелью",
+    '"Комнаты; с ""мебелью""\nи окнами"',
+  );
+  expect((await load(multiline, false)).reports[0].error).toBe("");
   await load(csvTemplate, false);
   expect(await mine()).toHaveLength(0);
   await load(csvTemplate, true);
   await load(csvTemplate, true);
   expect(await mine()).toHaveLength(1);
+  expect(await (await page.request.get("/api/v1/imports")).json()).toHaveLength(
+    2,
+  );
   await load(csvTemplate.replace("55000", "61000"), true);
   expect((await mine())[0]).toMatchObject({
     revision: 2,

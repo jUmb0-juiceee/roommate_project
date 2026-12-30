@@ -169,7 +169,7 @@ route(
   }),
   async (f, u) => {
     const rows =
-      await query(sql`select r.id,r.uid,r.gid,r.version,r.state,r.slot,r.details,r.cid,r.done,r.approvals,cardinality(r.negative) negatives,array(select item from visit_check where uid=${u.id} and rid=r.id) checks,r.participants,l.owner,l.title,(l.state='Опубликовано' and l.expires>now() and l.revision=r.revision) live from request r join listing l on l.id=r.lid where ${access(u.id)}
+      await query(sql`select (select body from request_note where rid=r.id and uid=${u.id}) private_note,r.id,r.uid,r.gid,r.version,r.state,r.slot,r.details,r.cid,r.done,r.approvals,cardinality(r.negative) negatives,array(select item from visit_check where uid=${u.id} and rid=r.id) checks,r.participants,l.owner,l.title,(l.state='Опубликовано' and l.expires>now() and l.revision=r.revision) live from request r join listing l on l.id=r.lid where ${access(u.id)}
  ${f.id ? sql`and r.id=${f.id}` : sql``}${f.scope ? sql`and (l.owner=${u.id})=${f.scope === "in"}` : sql``}
  order by (select max(id) from event where rid=r.id) desc,r.id limit 20 offset ${f.page * 20}`);
     return Promise.all(
@@ -347,7 +347,7 @@ route(
   z.strictObject({
     id,
     slot: z.iso.datetime(),
-    item: z.number().int().min(0).max(3),
+    item: z.number().int().min(0).max(14),
     checked: z.boolean(),
   }),
   async (d, u) => {
@@ -362,5 +362,18 @@ route(
       await query(
         sql`delete from visit_check where rid=${d.id} and uid=${u.id} and item=${d.item}`,
       );
+  },
+);
+
+route(
+  "POST applications/note",
+  z.strictObject({ id, private_note: z.string().trim().max(1500) }),
+  async (d, u) => {
+    await one(
+      sql`select r.id from request r join listing l on l.id=r.lid where r.id=${d.id} and ${access(u.id)}`,
+    );
+    await query(
+      sql`insert into request_note values(${d.id},${u.id},${d.private_note}) on conflict(rid,uid) do update set body=excluded.body`,
+    );
   },
 );

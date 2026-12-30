@@ -104,3 +104,14 @@ export interface Me {
   unread: number;
   messages: number;
 }
+
+export const equipment = {
+  washer: "Стиральная машина",
+  dishwasher: "Посудомоечная машина",
+  internet: "Интернет",
+  desk: "Рабочее место",
+  balcony: "Балкон",
+  lift: "Лифт",
+  parking: "Парковка",
+  bike: "Хранение велосипеда",
+};

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { equipment } from "../../../packages/contracts";
+import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { Data, Field, Fields, Form, Act, List, useAction, useData } from "./ui";
 import { Report, Filters } from "./people";
@@ -38,6 +39,16 @@ function Editor({ l = {}, refData }: Data) {
     ["metro", "Метро", "text", true],
     ["rooms", "Комнат", "number", true],
     ["area", "Площадь, м²", "number", true],
+    ["floor", "Этаж", "number", true],
+    ["floors", "Этажность", "number", true],
+    ["bath", "Санузел", ["Раздельный", "Совмещённый"], true],
+    ["guestPolicy", "Правила для гостей", "text", true],
+    ...Object.entries(equipment).map(([k, label]): Field => [
+      k,
+      label,
+      yes,
+      true,
+    ]),
     ["months", "От скольких месяцев", "number"],
     ["furniture", "Мебель", yes],
     ["pet", "Можно питомцев", yes],
@@ -102,6 +113,13 @@ function Editor({ l = {}, refData }: Data) {
 const rub = (v: number) => (v / 100).toLocaleString("ru") + " ₽";
 export function Listing({ l, me, scope, group = false }: Data) {
   const [n, set] = useState(l.occupants);
+  const [show, expand] = useState(false);
+  const prices = useData<Data[]>(
+    show && l.live ? "listings/prices?id=" + l.id : "",
+  );
+  const stats = useData(
+    show && scope === "listings" ? "listings/stats?id=" + l.id : "",
+  );
   const team = useData(
     me && !group && scope !== "admin" && scope !== "listings" ? "groups" : "",
   );
@@ -185,8 +203,41 @@ export function Listing({ l, me, scope, group = false }: Data) {
       ) : (
         <strong>Недостаточно мест</strong>
       )}
-      <details>
+      <details onToggle={(e) => expand(e.currentTarget.open)}>
         <summary>Условия и фото</summary>
+        <p>
+          Обновлено {new Date(l.updated).toLocaleDateString("ru")} · этаж{" "}
+          {d.floor || "?"} из {d.floors || "?"} · санузел{" "}
+          {d.bath || "не указан"}
+        </p>
+        <p>
+          {Object.entries(equipment)
+            .map(([k, label]) => label + " — " + (d[k] || "уточнить"))
+            .join(" · ")}
+        </p>
+        <p>Гости · {d.guestPolicy || "уточнить"}</p>
+        {prices.data && (
+          <p>
+            История публикаций ·{" "}
+            {prices.data
+              .map(
+                (x) =>
+                  new Date(x.created).toLocaleDateString("ru") +
+                  " — " +
+                  x.rent +
+                  " ₽",
+              )
+              .join(" / ")}
+          </p>
+        )}
+        {stats.data && (
+          <p>
+            Просмотры {stats.data.views || 0} · посетители {stats.data.visitors}{" "}
+            · сохранения {stats.data.saves} · заявки {stats.data.applications} ·
+            назначено {stats.data.confirmed} · завершено {stats.data.finished}
+          </p>
+        )}
+        {stats.error?.message || prices.error?.message}
         <p>{d.description}</p>
         <p>
           {l.city} · {d.location} {d.area && d.area + " м²"}
@@ -214,7 +265,14 @@ export function Listing({ l, me, scope, group = false }: Data) {
         </p>
         <p>{d.contact}</p>
         {l.photos.map((p: string) => (
-          <img key={p} alt={l.title} src={"/api/v1/media?id=" + p} />
+          <a
+            key={p}
+            target="_blank"
+            rel="noopener"
+            href={"/api/v1/media?id=" + p}
+          >
+            <img alt={l.title} src={"/api/v1/media?id=" + p} />
+          </a>
         ))}
       </details>
       {scope === "listings" ? (
@@ -292,9 +350,26 @@ const linkFields: Field[] = [
 ];
 export function Saved({ me, group = false, leader }: Data) {
   const [ids, set] = useState<string[]>([]);
+  const [folder, choose] = useState("");
   const team = useData(!group ? "groups" : "");
   return (
     <>
+      <form
+        className="row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          choose(String(new FormData(e.currentTarget).get("folder")).trim());
+        }}
+      >
+        <label>
+          Моя папка
+          <input name="folder" maxLength={80} />
+        </label>
+        <button>Показать папку</button>
+        <button type="reset" onClick={() => choose("")}>
+          Все варианты
+        </button>
+      </form>
       {ids.length > 0 && (
         <>
           <h2>Сравнение · {ids.length} из 3</h2>
@@ -302,7 +377,12 @@ export function Saved({ me, group = false, leader }: Data) {
         </>
       )}
       <List
-        path={group ? "saved?group=1" : "saved"}
+        key={folder}
+        path={
+          "saved?" +
+          (group ? "group=1&" : "") +
+          (folder ? "folder=" + encodeURIComponent(folder) : "")
+        }
         poll={group}
         render={(s) => (
           <>
@@ -323,6 +403,22 @@ export function Saved({ me, group = false, leader }: Data) {
                 Сравнить
               </label>
             )}
+            <details>
+              <summary>
+                Личная заметка {s.folder && " · " + s.folder} {s.tags}
+              </summary>
+              <Form
+                path="saved/label"
+                extra={{ id: s.id }}
+                value={s}
+                fields={[
+                  ["folder", "Папка", "text", true],
+                  ["tags", "Метки", "text", true],
+                  ["private_note", "Только для меня", "textarea", true],
+                ]}
+                title="Сохранить заметку"
+              />
+            </details>
             {group && <small>Добавил участник · {s.name}</small>}
             {s.lid ? (
               <Listing l={s.listing} me={me} group={group} scope="saved" />
@@ -474,6 +570,11 @@ export function Saved({ me, group = false, leader }: Data) {
   );
 }
 export function Housing({ path, me, params, refData }: Data) {
+  const detail = params.get("id");
+  useEffect(() => {
+    if (me?.id && path === "housing" && detail)
+      void api("listings/view", { id: detail }).catch(() => undefined);
+  }, [path, detail, me?.id]);
   const edit = useData<Data[]>(
     path === "listings" && params.has("id")
       ? "my/listings?id=" + params.get("id")
@@ -524,6 +625,19 @@ export function Housing({ path, me, params, refData }: Data) {
       ) : (
         <>
           <h1>Жильё</h1>
+          {me && (
+            <details>
+              <summary>Недавно просмотренные</summary>
+              <List
+                path="listings/recent"
+                render={(x) => (
+                  <a href={"/housing?id=" + x.id}>
+                    {x.title} · {x.rent} ₽
+                  </a>
+                )}
+              />
+            </details>
+          )}
           {me && <Searches params={params} />}
           <Filters
             params={params}
@@ -543,7 +657,19 @@ export function Housing({ path, me, params, refData }: Data) {
               ["pet", "Можно животных", yes],
               ["smoke", "Можно курить", yes],
               ["sharing", "Совместная аренда", sharing],
-              ["sort", "Сортировка", ["Дешевле", "Дороже", "Свежие"]],
+              ["areaMax", "Площадь до, м²", "number"],
+              [
+                "monthly",
+                "Полная стоимость до, ₽ (только известные КУ)",
+                "number",
+              ],
+              ["withPhoto", "Только с фото", ["Да"]],
+              ["equipment", "Оснащение", Object.keys(equipment)],
+              [
+                "sort",
+                "Сортировка",
+                ["Дешевле", "Дороже", "Свежие", "Полная стоимость"],
+              ],
               ...(me ? [["group", "Для группы", ["Да"]] as Field] : []),
             ]}
           />
@@ -571,6 +697,16 @@ function Compare({ ids, group }: { ids: string[]; group: boolean }) {
         return (
           <article key={x.id}>
             <h3>{x.title}</h3>
+            <span>
+              {x.details.metro || "Метро уточнить"} · {x.details.area || "?"} м²
+              · {x.details.rooms || "?"} комн. · от {x.details.months} мес.
+            </span>
+            <span>
+              {Object.entries(equipment)
+                .filter(([k]) => x.details[k] === "Да")
+                .map(([, label]) => label)
+                .join(" · ") || "Оснащение уточнить"}
+            </span>
             <span>
               {x.district} · с {x.available} · до {x.capacity} чел.
             </span>
@@ -677,6 +813,22 @@ function ImportPanel() {
   return (
     <details>
       <summary>Импорт собственных объявлений CSV</summary>
+      <details>
+        <summary>История импортов</summary>
+        <List
+          path="imports"
+          render={(r) => (
+            <>
+              <strong>{new Date(r.created).toLocaleString("ru")}</strong>
+              {r.reports.map((x: Data) => (
+                <p key={x.line}>
+                  {x.title} · {x.status}
+                </p>
+              ))}
+            </>
+          )}
+        />
+      </details>
       <form
         onSubmit={(e) => {
           e.preventDefault();

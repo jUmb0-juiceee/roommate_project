@@ -171,6 +171,13 @@ route(
     );
     check(await verify(a.hash, d.password), "Неверный пароль", 403);
     await disable(u.id, "deleted");
+    for (const stmt of [
+      sql`delete from import_log where uid=${u.id}`,
+      sql`delete from saved_label where uid=${u.id}`,
+      sql`delete from request_note where uid=${u.id}`,
+      sql`delete from listing_view where uid=${u.id}`,
+    ])
+      await query(stmt);
     await query(sql`delete from candidate where uid=${u.id} or target=${u.id}`);
     await query(sql`delete from introduction where uid=${u.id}`);
     await query(sql`delete from discussion where uid=${u.id}`);

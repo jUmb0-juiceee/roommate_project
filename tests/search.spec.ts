@@ -19,7 +19,11 @@ test("private comparison and saved listing alerts", async ({
   });
   const ids = [];
   for (const rent of [60000, 70000]) {
-    const { id } = await ok(b.request, "listings", { ...listing, rent });
+    const { id } = await ok(b.request, "listings", {
+      ...listing,
+      rent,
+      details: { ...listing.details, washer: "Да", area: 40, regular: 500 },
+    });
     await ok(b.request, "listings/action", { id, action: "На проверке" });
     await ok(c.request, "admin/listings", {
       id,
@@ -27,8 +31,37 @@ test("private comparison and saved listing alerts", async ({
       action: "Опубликовано",
       reason: "Одобрено",
     });
+    for (let i = 0; i < 2; i++) await ok(a.request, "listings/view", { id });
+    expect(
+      await (await b.request.get("/api/v1/listings/stats?id=" + id)).json(),
+    ).toMatchObject({ views: 1, visitors: 1 });
+    expect(
+      (await a.request.get("/api/v1/listings/stats?id=" + id)).status(),
+    ).toBe(404);
+    const list = async (monthly: number) =>
+      (
+        await a.request.get(
+          "/api/v1/listings?id=" +
+            id +
+            "&equipment=washer&areaMax=45&monthly=" +
+            monthly,
+        )
+      ).json();
+    expect(await list(rent)).toHaveLength(0);
+    expect(await list(rent + 500)).toHaveLength(1);
     ids.push((await ok(a.request, "saved/add", { id })).id);
   }
+  await ok(a.request, "saved/label", {
+    id: ids[0],
+    folder: "Дом",
+    tags: "рядом",
+    private_note: "важно",
+  });
+  expect(
+    await (
+      await a.request.get("/api/v1/saved?folder=" + encodeURIComponent("Дом"))
+    ).json(),
+  ).toHaveLength(1);
   const path = "/api/v1/compare?ids=" + ids.join(",");
   expect((await b.request.get(path)).status()).toBe(404);
   expect(
