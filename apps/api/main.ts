@@ -26,7 +26,7 @@ import "./admin";
 import "./settings";
 import "./shares";
 import "./social";
-
+import "./workspace";
 import { activity } from "./activity";
 const origin = process.env.ORIGIN;
 if (

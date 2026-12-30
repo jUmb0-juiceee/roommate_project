@@ -48,3 +48,103 @@ test("hidden details, private candidate notes, mutual answers and meeting access
   await ok(a.request, "block", { id: y });
   expect((await b.request.get(path)).status()).toBe(404);
 });
+
+test("team workspace isolates plans, hides ballots and balances exact cents", async ({
+  page: a,
+  browser,
+}) => {
+  const b = await browser.newPage(),
+    c = await browser.newPage();
+  const x = await user(a, "Катя"),
+    y = await user(b, "Витя"),
+    z = await user(c, "Третий");
+  await ok(a.request, "interests", { id: y, action: "like" });
+  await ok(b.request, "interests", { id: x, action: "like" });
+  await ok(a.request, "groups/invite", { id: y });
+  const group = async () => (await a.request.get("/api/v1/groups")).json();
+  await ok(b.request, "groups/respond", {
+    id: (await group()).id,
+    accept: true,
+  });
+  const { epoch } = await group();
+  const add = (kind: string) => ({
+    epoch,
+    nonce: crypto.randomUUID(),
+    title: "Тест",
+    kind,
+  });
+  const list = async (kind: string) =>
+    (
+      await b.request.get("/api/v1/workspace?kind=" + encodeURIComponent(kind))
+    ).json();
+  const poll = await ok(a.request, "workspace", {
+    ...add("Голосования"),
+    secret: true,
+    options: ["Да", "Нет"],
+  });
+  const action = { id: poll.id, version: 1, action: "Голос", value: "Нет" };
+  await ok(a.request, "workspace/action", action);
+  expect((await list("Голосования"))[0].votes).toEqual([]);
+  await ok(b.request, "workspace/action", { ...action, value: "Да" });
+  await ok(a.request, "workspace/action", {
+    id: poll.id,
+    action: "Завершено",
+    version: 1,
+  });
+  expect((await list("Голосования"))[0].votes).toHaveLength(2);
+  expect((await post(b.request, "workspace/action", action)).status()).toBe(
+    409,
+  );
+  const expense = {
+    ...add("Расходы"),
+    amount: 10001,
+    owner: x,
+    due: "2026-03-01",
+  };
+  expect(
+    (
+      await post(a.request, "workspace", { ...expense, participants: [z] })
+    ).status(),
+  ).toBe(409);
+  const r = await ok(a.request, "workspace", expense);
+  expect(await ok(a.request, "workspace", expense)).toEqual(r);
+  const balance = async () => (await a.request.get("/api/v1/balance")).json();
+  expect((await balance()).transfers).toEqual([
+    { from: y, to: x, amount: 5000 },
+  ]);
+  await ok(b.request, "workspace/action", {
+    id: r.id,
+    version: 1,
+    action: "Спорный",
+  });
+  expect((await balance()).transfers).toEqual([]);
+  const buy = await ok(a.request, "workspace", {
+    ...add("Покупки"),
+    amount: 3200,
+  });
+  const purchase = { id: buy.id, action: "Куплено", version: 1 };
+  const results = await Promise.all(
+    [a, b].map((p) => post(p.request, "workspace/action", purchase)),
+  );
+  expect(results.filter((x) => x.ok())).toHaveLength(1);
+  expect((await balance()).transfers[0].amount).toBe(1600);
+  const task = await ok(a.request, "workspace", {
+    ...add("Переезд"),
+    owner: y,
+    due: "2099-01-01",
+  });
+  expect(await (await b.request.get("/api/v1/agenda")).json()).toEqual(
+    expect.arrayContaining([expect.objectContaining({ id: task.id })]),
+  );
+  await ok(b.request, "groups/leave");
+  expect((await b.request.get("/api/v1/balance")).status()).toBe(404);
+  expect(
+    (
+      await post(a.request, "workspace/action", {
+        id: task.id,
+        action: "Готово",
+        version: 1,
+      })
+    ).status(),
+  ).toBe(404);
+});

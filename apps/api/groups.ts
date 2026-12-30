@@ -144,7 +144,7 @@ async function create(uid: string) {
 route("POST groups", empty, async (_, u) => create(u.id));
 route("GET groups", empty, async (_, u) => {
   const t = await first(
-    sql`select t.id,t.leader,t.revision,t.limits,t.agreed,t.recruiting from team t join member on gid=t.id where uid=${u.id}`,
+    sql`select t.id,t.epoch,t.leader,t.revision,t.limits,t.agreed,t.recruiting from team t join member on gid=t.id where uid=${u.id}`,
   );
   if (!t)
     return {

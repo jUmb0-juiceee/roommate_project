@@ -6,6 +6,15 @@ export function maintain() {
       sql`update account set state='Активна',resume_on=null,seen=now() where resume_on<=current_date and state='Пауза' and status='active'`,
     );
     await query(sql`delete from invite where expires<=now()`);
+    const tasks = await query(
+      sql`update work_item w set reminded=true from team t,module f where t.id=w.gid and t.epoch=w.epoch and f.name=w.kind and f.enabled and w.kind<>'Расходы' and not w.reminded and w.state in ('Открыто','В работе') and w.due=current_date returning w.owner,w.participants`,
+    );
+    for (const t of tasks)
+      await notify(
+        t.owner ? [t.owner] : t.participants,
+        "Сегодня срок в плане группы",
+        "/group",
+      );
     const due = await query(
       sql`update meeting m set reminded=true from chat c where m.cid=c.id and not c.closed and not m.reminded and m.state='Подтверждено' and m.slot between now() and now()+interval '1 hour' and exists(select from module where name='Знакомство' and enabled) and not exists(select from barriers where src=c.a and dst=c.b) returning c.a,c.b,m.cid`,
     );

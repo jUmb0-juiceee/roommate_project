@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { Act, List, Data, Form, Fields, api, flash, Field } from "./ui";
 import { useAction } from "./ui";
+import { Agenda } from "./workspace";
 import { Intro } from "./intro";
 import { Settings } from "./settings";
 import {
@@ -428,6 +429,7 @@ export function People({ path, params, me, refData }: Data) {
     return (
       <>
         <h1>Уведомления</h1>
+        <Agenda />
         <Act path="notifications/read">Прочитать все</Act>
         <List
           path="notifications"
