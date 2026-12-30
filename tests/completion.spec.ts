@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { test, expect } from "./fixture";
 import { ok, post, user, listing } from "./helpers";
 test("partial reversals and concurrent cancellation conserve all confirmed transfers", async ({
@@ -282,6 +283,45 @@ test("series snapshots, independent payer and departure totals", async ({
   ).json();
   expect(ledger.transfers).toEqual([{ from: x, to: y, amount: 999 }]);
   await ok(a.request, "routines/pause", { id, paused: true, end: true });
+  const [paid] = await (
+    await b.request.get("/api/v1/occurrences?id=" + id)
+  ).json();
+  const image = await sharp({
+    create: { width: 8, height: 8, channels: 3, background: "green" },
+  })
+    .png()
+    .toBuffer();
+  const upload = async () =>
+    ok(b.request, "media/upload", {
+      purpose: "private",
+      data: "data:image/png;base64," + image.toString("base64"),
+    });
+  const photo = await upload(),
+    path = "/api/v1/media?id=" + photo.id;
+  const receipt = { id: photo.id, target: paid.item, receipt: true };
+  expect((await post(a.request, "media/link", receipt)).ok()).toBe(false);
+  await ok(b.request, "media/link", receipt);
+  expect((await a.request.get(path)).headers()["content-type"]).toContain(
+    "image/webp",
+  );
+  const other = await browser.newPage();
+  await user(other, "Саша");
+  expect((await other.request.get(path)).ok()).toBe(false);
+  await other.close();
+  await ok(b.request, "media/link", { ...receipt, remove: true });
+  expect((await a.request.get(path)).ok()).toBe(false);
+  const ext = await ok(b.request, "bookmarks", {
+    title: "Дом",
+    price: 43000,
+    url: "https://example.org/a",
+  });
+  await ok(b.request, "media/link", {
+    id: photo.id,
+    target: ext.id,
+    receipt: false,
+  });
+  expect((await b.request.get(path)).ok()).toBe(true);
+  expect((await a.request.get(path)).ok()).toBe(false);
   const bond = await ok(a.request, "bond", {
     period,
     contributions: { [x]: 200, [y]: 100 },

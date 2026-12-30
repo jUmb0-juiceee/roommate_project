@@ -1,3 +1,4 @@
+import { Evidence } from "./evidence";
 import { Tracker, stages } from "./tracker";
 import { equipment } from "../../../packages/contracts";
 import { useState, useEffect } from "react";
@@ -543,6 +544,11 @@ export function Saved({ me, g, group = false, leader }: Data) {
                   <strong>
                     Информация добавлена пользователем и не проверена ROOMMATE
                   </strong>
+                  <Evidence
+                    me={me}
+                    row={s}
+                    canEdit={!group || leader || s.uid === me.id}
+                  />
                   <p>{s.note}</p>
                   <details>
                     <summary>
@@ -563,7 +569,7 @@ export function Saved({ me, g, group = false, leader }: Data) {
                     Открыть источник ↗
                   </a>
                   <p>Вне сервиса · со слов пользователя · {s.tracking}</p>
-                  {!["Отказ", "Съехались","Архив"].includes(s.tracking) && (
+                  {!["Отказ", "Съехались", "Архив"].includes(s.tracking) && (
                     <Form
                       path="tracking"
                       title="Обновить вручную"

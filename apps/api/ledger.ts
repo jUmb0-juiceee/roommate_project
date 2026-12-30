@@ -128,7 +128,7 @@ route(
     if (d.archive) check(t.ended);
     const cond = sql`w.gid=${t.gid} and w.epoch=${t.epoch}::int and ${d.archive ? sql`w.kind<>'Расходы'` : sql`w.kind='Расходы'`} and (f.enabled or w.kind='Расходы') and (${d.category}='' or category=${d.category}) and (${d.owner}='' or owner=${d.owner}) and (${d.person}='' or ${d.person}=any(participants)) and strpos(lower(title||' '||body),lower(${d.q}))>0 and coalesce(due,created::date) between coalesce(${d.start ?? null}::date,'-infinity') and coalesce(${d.end ?? null}::date,'infinity')`;
     const rows = await query(
-      sql`select w.id,w.kind,title,body,owner,author,due::text,created,category,amount::int,method,shares,participants,state,origin,case when nonce like 'purchase:%' then substr(nonce,10) end purchase from work_item w join module f on f.name=w.kind where ${cond} order by ${d.sort === "Сумма" ? sql`amount desc,` : sql``} coalesce(w.due,w.created::date) desc,w.id limit 20 offset ${20 * d.page}`,
+      sql`select w.id,w.kind,(select json_agg(json_build_object('id',a.id,'uid',a.uid)) from asset a where a.receipt=w.id and w.state<>'Отменено') images,title,body,owner,author,due::text,created,category,amount::int,method,shares,participants,state,origin,case when nonce like 'purchase:%' then substr(nonce,10) end purchase from work_item w join module f on f.name=w.kind where ${cond} order by ${d.sort === "Сумма" ? sql`amount desc,` : sql``} coalesce(w.due,w.created::date) desc,w.id limit 20 offset ${20 * d.page}`,
     );
     const breakdown = d.archive
       ? []
@@ -208,7 +208,7 @@ route(
   },
 );
 
-async function bondStatus(t: Row):Promise<Row|null> {
+async function bondStatus(t: Row): Promise<Row | null> {
   const b = await first(
     sql`select * from bond where period=${t.id} and not cancelled`,
   );

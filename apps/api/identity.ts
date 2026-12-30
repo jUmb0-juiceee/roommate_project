@@ -223,7 +223,7 @@ const storage: MediaStorage = {
 route(
   "POST media/upload",
   z.strictObject({
-    purpose: z.enum(["photo", "chat"]).default("photo"),
+    purpose: z.enum(["photo", "chat", "private"]).default("photo"),
     data: z
       .string()
       .max(7100000)
@@ -265,8 +265,14 @@ route(
   "GET media",
   byId,
   async ({ id }, u, req, res) => {
-    const a = await one(sql`select purpose from asset where id=${id}`);
-    if (a.purpose === "chat") {
+    const a = await one(
+      sql`select purpose,receipt,external_id from asset where id=${id}`,
+    );
+    if (a.purpose === "private") {
+      check(u.id, "Войдите", 401);
+      res.setHeader("Cache-Control", "private, no-store");
+      await imageTarget(a.receipt ?? a.external_id, !!a.receipt, u.id, false);
+    } else if (a.purpose === "chat") {
       check(u.id, "Войдите", 401);
       const m = await one(
         sql`select m.cid from message m join reader r on r.cid=m.cid and r.uid=${u.id} where m.attachment=${id} and m.id>r.floor_id`,
@@ -283,12 +289,62 @@ route(
 );
 export async function collectDeleted() {
   const rows = await query(
-    sql`select s.id from asset s join account a on s.uid=a.id where (a.status='deleted' or s.created<now()-interval '24 hours') and not exists(select from account where avatar=s.id or profile->'gallery' @> jsonb_build_array(s.id)) and not exists(select from listing where s.id=any(photos)) and not exists(select from message where attachment=s.id) order by s.id limit 100`,
+    sql`select s.id from asset s join account a on s.uid=a.id where s.external_id is null and s.receipt is null and (a.status='deleted' or s.created<now()-interval '24 hours') and not exists(select from account where avatar=s.id or profile->'gallery' @> jsonb_build_array(s.id)) and not exists(select from listing where s.id=any(photos)) and not exists(select from message where attachment=s.id) order by s.id limit 100`,
   );
   for (const r of rows) {
     const removed = await first(
-      sql`delete from asset where id=${r.id} and not exists(select from listing where ${r.id}=any(photos)) and not exists(select from account where avatar=${r.id} or profile->'gallery' @> jsonb_build_array(${r.id}::text)) and not exists(select from message where attachment=${r.id}) returning id`,
+      sql`delete from asset where id=${r.id} and receipt is null and external_id is null and not exists(select from listing where ${r.id}=any(photos)) and not exists(select from account where avatar=${r.id} or profile->'gallery' @> jsonb_build_array(${r.id}::text)) and not exists(select from message where attachment=${r.id}) returning id`,
     );
     if (removed) await storage.remove(id.parse(r.id));
   }
 }
+
+async function imageTarget(
+  target: string,
+  receipt: boolean,
+  uid: string,
+  write: boolean,
+) {
+  if (receipt) {
+    const r = await one(
+      sql`select w.author,w.owner,t.ended from work_item w join tenure t on t.gid=w.gid and t.epoch=w.epoch where w.id=${target} and w.kind='Расходы' and w.state<>'Отменено' and ${uid}=any(t.people) ${write ? sql`for update of w` : sql``}`,
+    );
+    if (write) {
+      const { enabled } = await import("./social");
+      await enabled("Расходы");
+      check(
+        !r.ended && [r.author, r.owner].includes(uid),
+        "Только автор или плательщик",
+        403,
+      );
+    }
+  } else {
+    const r = await one(
+      sql`select s.uid,t.leader from saved s left join team t on t.id=s.gid where s.id=${target} and s.url is not null and ((s.gid is null and s.uid=${uid}) or exists(select from member where gid=s.gid and uid=${uid})) ${write ? sql`for update of s` : sql``}`,
+    );
+    if (write)
+      check(r.uid === uid || r.leader === uid, "Только автор или лидер", 403);
+  }
+}
+route(
+  "POST media/link",
+  z.strictObject({
+    id,
+    target: id,
+    receipt: z.boolean(),
+    remove: z.boolean().default(false),
+  }),
+  async (d, u) => {
+    const field = d.receipt ? sql`receipt` : sql`external_id`;
+    await imageTarget(d.target, d.receipt, u.id, !d.remove);
+    if (d.remove) {
+      await one(
+        sql`update asset set ${field}=null where id=${d.id} and uid=${u.id} and ${field}=${d.target} returning id`,
+      );
+    } else {
+      await one(
+        sql`update asset set ${field}=${d.target} where id=${d.id} and uid=${u.id} and purpose='private' and receipt is null and external_id is null and (select count(*) from asset where ${field}=${d.target})<3 returning id`,
+      );
+    }
+  },
+);

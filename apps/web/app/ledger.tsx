@@ -1,3 +1,4 @@
+import { Evidence } from "./evidence";
 import { Routines } from "./routines";
 import { useState, useRef } from "react";
 import { useAction, useData, Data, Act } from "./ui";
@@ -338,6 +339,17 @@ function Period({ t, g, me }: Data) {
             </>
           ) : (
             <>
+              <Evidence
+                me={me}
+                receipt
+                row={r}
+                canEdit={
+                  enabled &&
+                  !t.ended &&
+                  r.state !== "Отменено" &&
+                  [r.author, r.owner].includes(me.id)
+                }
+              />
               {r.category} · {name(r.owner)} · {money(r.amount)} · {r.method}
               {r.participants.map((p: string, k: number) => (
                 <p key={p}>
@@ -509,7 +521,7 @@ function Settlement({ t, me, enabled }: Data) {
     x = s?.summary.find((x: Data) => x.uid === uid),
     d = s?.details.find((x: Data) => x.uid === uid);
   const rows =
-    x && d
+    s && x && d
       ? [
           ["Период", t.id],
           ["Участник", name(uid)],
