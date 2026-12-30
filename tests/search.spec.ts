@@ -62,6 +62,59 @@ test("private comparison and saved listing alerts", async ({
       await a.request.get("/api/v1/saved?folder=" + encodeURIComponent("Дом"))
     ).json(),
   ).toHaveLength(1);
+  const ext = {
+    url: "https://EXAMPLE.org:443/a?item=2#1",
+    title: "Ручной объект",
+    price: 55000,
+    note: "личное",
+    utility: 1234,
+    deposit: 0,
+  };
+  const e = await ok(a.request, "bookmarks", ext);
+  expect(
+    (
+      await post(a.request, "bookmarks", {
+        ...ext,
+        url: "https://example.org/a?item=2#1",
+      })
+    ).status(),
+  ).toBe(409);
+  const mixed = [e.id, ids[0]];
+  const comparison = async () =>
+    (
+      await (
+        await a.request.get("/api/v1/compare?ids=" + mixed.join(","))
+      ).json()
+    )[0];
+  expect((await comparison()).costs[0]).toMatchObject({
+    monthly: 5623400,
+    monthlyUnknown: true,
+    entryUnknown: true,
+  });
+  await ok(a.request, "bookmarks", {
+    ...ext,
+    id: e.id,
+    version: 1,
+    regular: 0,
+    commission: 1000,
+    once: 0,
+  });
+  expect((await comparison()).costs[0]).toMatchObject({
+    entry: 5723400,
+    entryUnknown: false,
+  });
+  await ok(a.request, "comparisons", {
+    ids: mixed,
+    title: "Выбор",
+    group: false,
+  });
+  expect(
+    await (await b.request.get("/api/v1/comparisons?group=0")).json(),
+  ).toHaveLength(0);
+  expect(
+    (await (await a.request.get("/api/v1/comparisons?group=0")).json())[0]
+      .items,
+  ).toHaveLength(2);
   const path = "/api/v1/compare?ids=" + ids.join(",");
   expect((await b.request.get(path)).status()).toBe(404);
   expect(
@@ -101,6 +154,27 @@ test("shared watch matches publication, pauses after leave and isolates track hi
     id: (await group()).id,
     accept: true,
   });
+  const personal = await ok(a.request, "bookmarks", {
+    title: "Дом",
+    price: 43000,
+    url: "https://example.org/a",
+    note: "Секрет",
+    rooms: 2,
+  });
+  const copy = await ok(a.request, "saved/add", {
+    id: personal.id,
+    external: true,
+    group: true,
+  });
+  const groupSaved = await (
+    await b.request.get("/api/v1/saved?group=1")
+  ).json();
+  expect(groupSaved[0]).toMatchObject({
+    id: copy.id,
+    ext: { rooms: 2 },
+    note: "",
+  });
+  expect(JSON.stringify(groupSaved)).not.toContain("Секрет");
   const w = await ok(a.request, "watches", {
     epoch: (await group()).epoch,
     title: "Двое",

@@ -347,12 +347,42 @@ const linkFields: Field[] = [
   ["url", "Внешняя ссылка", "url"],
   ["title", "Название", "text"],
   ["price", "Аренда, ₽", "number"],
-  ["note", "Условия и заметка", "textarea", true],
+  ["note", "Личная заметка (не копируется)", "textarea", true],
+  ["source", "Источник", "text", true],
+  ["kind", "Тип", ["Квартира", "Комната", "Место"], true],
+  ["city", "Город", "text", true],
+  ["district", "Район", "text", true],
+  ["address", "Примерное расположение", "text", true],
+  ["utility", "КУ в месяц, ₽", "number", true],
+  ["regular", "Прочие в месяц, ₽", "number", true],
+  ["deposit", "Залог, ₽", "number", true],
+  ["commission", "Комиссия, ₽", "number", true],
+  ["once", "Другие разовые, ₽", "number", true],
+  ["area", "Площадь, м²", "number", true],
+  ["rooms", "Комнаты", "number", true],
+  ["beds", "Спальные места", "number", true],
+  ["capacity", "Вместимость", "number", true],
+  ["available", "Въезд с", "date", true],
+  ["months", "Минимум месяцев", "number", true],
+  ["sharing", "Совместная аренда", ["Да", "Нет", "Уточнить"], true],
+  ["equipment", "Мебель, техника и удобства", "textarea", true],
+  ["limits", "Ограничения", "textarea", true],
+  ["description", "Описание", "textarea", true],
+  ["pros", "Преимущества", "textarea", true],
+  ["cons", "Недостатки", "textarea", true],
+  ["checked", "Дата ручной проверки", "date", true],
+  [
+    "availability",
+    "Доступность",
+    ["Доступно", "Недоступно", "Нужно проверить"],
+    true,
+  ],
 ];
 export function Saved({ me, g, group = false, leader }: Data) {
   const [ids, set] = useState<string[]>([]);
   const [stage, filterStage] = useState(""),
     [compact, toggle] = useState(false);
+  const [filter, search] = useState("");
   const [folder, choose] = useState("");
   const team = useData(!group ? "groups" : "");
   return (
@@ -361,15 +391,41 @@ export function Saved({ me, g, group = false, leader }: Data) {
         className="row"
         onSubmit={(e) => {
           e.preventDefault();
-          choose(String(new FormData(e.currentTarget).get("folder")).trim());
+          const f = new FormData(e.currentTarget);
+          choose(String(f.get("folder")).trim());
+          search(
+            new URLSearchParams({
+              q: String(f.get("q")),
+              source: String(f.get("source")),
+            }).toString() + "&",
+          );
         }}
       >
         <label>
           Моя папка
           <input name="folder" maxLength={80} />
         </label>
-        <button>Показать папку</button>
-        <button type="reset" onClick={() => choose("")}>
+        <label>
+          Поиск по названию или метке
+          <input name="q" maxLength={80} />
+        </label>
+        <label>
+          Источник
+          <select name="source">
+            <option value="">Все</option>
+            <option>ROOMMATE</option>
+            <option>Внешние</option>
+          </select>
+        </label>
+        <button>Применить фильтры</button>
+        <button
+          type="reset"
+          onClick={() => {
+            choose("");
+            search("");
+            filterStage("");
+          }}
+        >
           Все варианты
         </button>
       </form>
@@ -390,16 +446,45 @@ export function Saved({ me, g, group = false, leader }: Data) {
         />
         Компактный список
       </label>
+      <details>
+        <summary>Мои сохранённые сравнения</summary>
+        <List
+          path={"comparisons?group=" + Number(group)}
+          render={(x) => (
+            <>
+              <h3>{x.title}</h3>
+              {x.items.length ? (
+                <button onClick={() => set(x.items)}>
+                  Открыть · {x.items.length}
+                </button>
+              ) : (
+                <p>Все варианты удалены</p>
+              )}
+              <Act path="comparisons/remove" data={{ id: x.id }}>
+                Удалить сравнение
+              </Act>
+            </>
+          )}
+        />
+      </details>
       {ids.length > 0 && (
         <>
           <h2>Сравнение · {ids.length} из 3</h2>
+          <Form
+            path="comparisons"
+            title="Сохранить набор"
+            fields={[["title", "Название сравнения", "text"]]}
+            extra={{ ids, group }}
+          />
+          <button onClick={() => set([])}>Очистить выбор</button>
           <Compare ids={ids} group={group} />
         </>
       )}
       <List
-        key={folder + stage}
+        key={folder + stage + filter}
         path={
           "saved?" +
+          filter +
           (stage ? "stage=" + encodeURIComponent(stage) + "&" : "") +
           (group ? "group=1&" : "") +
           (folder ? "folder=" + encodeURIComponent(folder) : "")
@@ -414,7 +499,7 @@ export function Saved({ me, g, group = false, leader }: Data) {
           ) : (
             <>
               <Tracker s={s} g={g} />
-              {s.listing?.live && (
+              {(s.listing?.live || s.url) && (
                 <label>
                   <input
                     type="checkbox"
@@ -455,7 +540,20 @@ export function Saved({ me, g, group = false, leader }: Data) {
                   <h2>
                     {s.title} · {s.price} ₽
                   </h2>
+                  <strong>
+                    Информация добавлена пользователем и не проверена ROOMMATE
+                  </strong>
                   <p>{s.note}</p>
+                  <details>
+                    <summary>
+                      Условия · {s.ext.availability || "Нужно проверить"}
+                    </summary>
+                    {linkFields.slice(4).map(([k, label]) => (
+                      <p key={k}>
+                        {label} · {s.ext[k] ?? "Неизвестно"}
+                      </p>
+                    ))}
+                  </details>
                   <a
                     className="btn"
                     href={s.url}
@@ -465,7 +563,7 @@ export function Saved({ me, g, group = false, leader }: Data) {
                     Открыть источник ↗
                   </a>
                   <p>Вне сервиса · со слов пользователя · {s.tracking}</p>
-                  {!["Отказ", "Съехались"].includes(s.tracking) && (
+                  {!["Отказ", "Съехались","Архив"].includes(s.tracking) && (
                     <Form
                       path="tracking"
                       title="Обновить вручную"
@@ -475,29 +573,34 @@ export function Saved({ me, g, group = false, leader }: Data) {
                           "action",
                           "Статус",
                           [
-                            ...(
+                            ...((
                               {
                                 Сохранено: ["Связались"],
                                 Связались: ["Просмотр запланирован"],
                                 "Просмотр запланирован": ["Посмотрели"],
                                 Посмотрели: ["Съехались"],
                               } as Data
-                            )[s.tracking],
+                            )[s.tracking] ?? ["Связались"]),
                             "Отказ",
                           ],
                         ],
                       ]}
                     />
                   )}
-                  {!group && (
+                  {(!group || leader || s.uid === me.id) && (
                     <>
                       <details>
                         <summary>Изменить ссылку</summary>
                         <Form
                           path="bookmarks"
-                          extra={{ id: s.id }}
-                          value={s}
-                          fields={linkFields}
+                          key={s.ext_version}
+                          extra={{ id: s.id, version: s.ext_version }}
+                          value={{ ...s, ...s.ext }}
+                          fields={
+                            group
+                              ? linkFields.filter((x) => x[0] !== "note")
+                              : linkFields
+                          }
                           title="Сохранить"
                         />
                       </details>
@@ -505,7 +608,7 @@ export function Saved({ me, g, group = false, leader }: Data) {
                         <Act
                           path="saved/add"
                           data={{ id: s.id, external: true, group: true }}
-                          confirmText="Скопировать ссылку с заметкой в группу?"
+                          confirmText="Вся группа увидит ссылку, цену, расположение и все условия карточки. Личная заметка, метки и папка останутся у вас. Создать отдельную копию?"
                         >
                           Поделиться с группой
                         </Act>
@@ -735,9 +838,40 @@ function Compare({ ids, group }: { ids: string[]; group: boolean }) {
         return (
           <article key={x.id}>
             <h3>{x.title}</h3>
+            {x.external && (
+              <>
+                <strong>
+                  Информация добавлена пользователем и не проверена ROOMMATE
+                </strong>
+                <p>
+                  {x.ext.source} · {x.ext.kind || "Тип не указан"} ·{" "}
+                  {x.ext.availability || "Нужно проверить"}
+                </p>
+                <p>
+                  {x.ext.equipment} {x.ext.limits}
+                </p>
+                <p>
+                  Плюсы · {x.ext.pros || "?"}
+                  <br />
+                  Минусы · {x.ext.cons || "?"}
+                </p>
+              </>
+            )}
+            <p>
+              Аренда {x.rent} ₽ · КУ{" "}
+              {x.external
+                ? (x.ext.utility ?? "?")
+                : x.details.utilities === "Отдельно"
+                  ? x.details.utility
+                  : x.details.utilities}{" "}
+              · прочие {x.external ? (x.ext.regular ?? "?") : x.details.regular}{" "}
+              · залог {x.details.deposit ?? "?"} · комиссия{" "}
+              {x.external ? (x.ext.commission ?? "?") : x.details.fee}
+            </p>
             <span>
               {x.details.metro || "Метро уточнить"} · {x.details.area || "?"} м²
-              · {x.details.rooms || "?"} комн. · от {x.details.months} мес.
+              · {x.details.rooms || "?"} комн. · от {x.details.months || "?"}{" "}
+              мес.
             </span>
             <span>
               {Object.entries(equipment)
@@ -746,7 +880,8 @@ function Compare({ ids, group }: { ids: string[]; group: boolean }) {
                 .join(" · ") || "Оснащение уточнить"}
             </span>
             <span>
-              {x.district} · с {x.available} · до {x.capacity} чел.
+              {x.city} {x.district || "Район уточнить"} · с {x.available || "?"}{" "}
+              · до {x.external ? (x.ext.capacity ?? "?") : x.capacity} чел.
             </span>
             {c ? (
               <>
@@ -759,6 +894,7 @@ function Compare({ ids, group }: { ids: string[]; group: boolean }) {
                   {rub(c.entry)}
                 </span>
                 <p>
+                  {c.monthlyUnknown && "Доли от "}
                   {c.shares.map(rub).join(" / ")} · {c.fit}{" "}
                   {c.agreed
                     ? "· согласованные доли"

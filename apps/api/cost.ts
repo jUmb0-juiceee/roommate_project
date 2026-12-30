@@ -11,11 +11,14 @@ export function cost(l: Row, n: number, profiles: Row[] = [], plan?: Row) {
         ? 100 * d.amount
         : 0;
   const monthly =
-    rent + 100 * ((d.utilities === "Отдельно" ? d.utility : 0) + d.regular);
+    rent +
+    100 *
+      ((l.external || d.utilities === "Отдельно" ? d.utility : 0) + d.regular);
   const entry = monthly + commission + 100 * ((d.deposit || 0) + d.once);
   const monthlyUnknown = d.utilities === "Неизвестно";
   const entryUnknown =
     monthlyUnknown ||
+    (l.external && l.ext.once == null) ||
     d.deposit == null ||
     d.deposit === "" ||
     d.fee === "Неизвестно";
@@ -50,6 +53,16 @@ export function cost(l: Row, n: number, profiles: Row[] = [], plan?: Row) {
     return messages;
   });
   if (monthlyUnknown) reasons.push("Неизвестны КУ");
+  if (
+    l.external &&
+    (!l.ext.capacity ||
+      !l.ext.kind ||
+      !l.available ||
+      !d.months ||
+      !d.sharing ||
+      l.ext.availability !== "Доступно")
+  )
+    reasons.push("Уточните вместимость, тип, условия и актуальность");
   if (entryUnknown) reasons.push("Уточните расходы при въезде");
   if (profiles.some((p) => p.basis !== "Все расходы" || !p.entry))
     reasons.push("Не все указали полный бюджет");

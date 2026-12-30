@@ -44,16 +44,22 @@ export function Tracker({ s, g }: Data) {
             id: s.id,
             version: s.track_version,
             deadline: f.get("deadline") || undefined,
-            stage: f.get("stage") || undefined,
+            stage:
+              f.get("stage") === s.tracking
+                ? undefined
+                : f.get("stage") || undefined,
             responsible: f.get("responsible") || undefined,
           });
         }}
       >
-        {s.lid && !s.system_stage && (
+        {!s.system_stage && (
           <label>
             Этап поиска
             <select name="stage" defaultValue={s.tracking}>
-              {early.map((x) => (
+              {(early.includes(s.tracking)
+                ? early
+                : [...early, s.tracking]
+              ).map((x) => (
                 <option key={x}>{x}</option>
               ))}
             </select>

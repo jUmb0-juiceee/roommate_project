@@ -237,34 +237,46 @@ route(
   },
   "staff",
 );
-export const url = z
-  .url({ protocol: /^https?$/ })
-  .max(1500)
-  .transform((v) => {
-    const u = new URL(v);
-    u.hash = "";
-    return u.href;
-  })
-  .refine((v) => !new URL(v).username && !new URL(v).password);
-route(
-  "POST bookmarks",
-  z.strictObject({
-    id: id.optional(),
-    url,
-    title: text,
-    price: money.min(1),
-    note: z.string().max(800),
-  }),
-  async (d, u) => {
-    if (d.id)
-      return one(
-        sql`update saved set title=${d.title},price=${d.price}::int,note=${d.note},url=${d.url} where uid=${u.id} and gid is null and id=${d.id} and url is not null returning id`,
-      );
-    return one(
-      sql`insert into saved(uid,url,title,price,note) values(${u.id},${d.url},${d.title},${d.price}::int,${d.note}) returning id`,
+import { schema, externalCard } from "./external";
+route("POST bookmarks", schema, async (d, u) => {
+  const { id: sid, version, url, title, price, note, ...raw } = d;
+  const ext = JSON.stringify(
+    Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== "")),
+  );
+  const old = sid ? await saved(sid, u.id) : null;
+  if (old)
+    check(
+      old.url && (old.uid === u.id || old.leader === u.id),
+      "Только автор или лидер",
+      403,
     );
-  },
-);
+  const gid = old?.gid ?? null;
+  check(
+    !(await first(
+      sql`select id from saved where id<>${sid ?? ""} and url=${url} and ${gid ? sql`gid=${gid}` : sql`gid is null and uid=${u.id}`}`,
+    )),
+    "Ссылка уже добавлена",
+  );
+  if (!old)
+    return one(
+      sql`insert into saved(uid,url,title,price,note,ext) values(${u.id},${url},${title},${price}::int,${note},${ext}::jsonb) returning id`,
+    );
+  const updated = await one(
+    sql`update saved set title=${title},price=${price}::int,note=${gid ? old.note : note},url=${url},ext=${ext}::jsonb,ext_version=ext_version+1 where id=${sid} and ext_version=${version ?? 1}::int returning id`,
+  );
+  await stageLog(
+    old.id,
+    u.id,
+    "Изменено вручную · " +
+      old.price +
+      " → " +
+      price +
+      " ₽ · " +
+      (d.availability || "актуальность уточнить"),
+  );
+  if (gid) await query(sql`delete from vote where sid=${sid}`);
+  return updated;
+});
 route(
   "POST saved/add",
   z.strictObject({
@@ -277,7 +289,7 @@ route(
     if (d.external) {
       check(gid);
       return one(
-        sql`insert into saved(uid,gid,url,title,price,note) select uid,${gid},url,title,price,note from saved where id=${d.id} and uid=${u.id} and gid is null and url is not null returning id`,
+        sql`insert into saved(uid,gid,url,title,price,note,ext) select uid,${gid},url,title,price,'',ext from saved s where id=${d.id} and uid=${u.id} and gid is null and url is not null and not exists(select from saved g where g.gid=${gid} and g.url=s.url) returning id`,
       );
     }
     return one(
@@ -311,6 +323,8 @@ route(
     page,
     group: z.literal("1").optional(),
     folder: text.optional(),
+    q: z.string().max(80).optional(),
+    source: z.enum(["", "ROOMMATE", "Внешние"]).optional(),
     stage: text.optional(),
   }),
   async (f, u) => {
@@ -320,7 +334,7 @@ route(
       ? (await roster(gid)).map((p) => ({ ...p.profile, id: p.id }))
       : [];
     const rows = await query(
-      sql`select s.id,s.uid,s.url,s.title,s.price,s.note,coalesce(sys.state,s.tracking) tracking,sys.state system_stage,s.track_version,s.responsible,s.deadline::text,s.lid,s.revision,a.name,sl.folder,sl.tags,sl.note private_note from saved s join account a on a.id=s.uid left join saved_label sl on sl.sid=s.id and sl.uid=${u.id} left join lateral(select r.state from request r where r.lid=s.lid and r.gid is not distinct from s.gid and ${u.id}=any(r.participants) and (not r.done or r.state='Заселились') order by r.done,r.version desc limit 1) sys on true where ${f.stage ? sql`coalesce(sys.state,s.tracking)=${f.stage} and` : sql``} ${f.folder ? sql`lower(sl.folder)=lower(${f.folder}) and` : sql``} ${gid ? sql`s.gid=${gid}` : sql`s.uid=${u.id} and s.gid is null`} order by s.id limit 20 offset ${f.page * 20}`,
+      sql`select s.id,s.uid,s.url,s.title,s.price,s.note,s.ext,s.ext_version,coalesce(sys.state,s.tracking) tracking,sys.state system_stage,s.track_version,s.responsible,s.deadline::text,s.lid,s.revision,a.name,sl.folder,sl.tags,sl.note private_note from saved s join account a on a.id=s.uid left join saved_label sl on sl.sid=s.id and sl.uid=${u.id} left join lateral(select r.state from request r where r.lid=s.lid and r.gid is not distinct from s.gid and ${u.id}=any(r.participants) and (not r.done or r.state='Заселились') order by r.done,r.version desc limit 1) sys on true where (${f.source || ""}='' or (s.url is not null)=${f.source === "Внешние"}) and (${f.q || ""}='' or strpos(lower(coalesce(s.title,(select title from listing where id=s.lid),'')||' '||coalesce(sl.tags,'')||' '||coalesce(s.ext->>'source','')),lower(${f.q || ""}))>0) and ${f.stage ? sql`coalesce(sys.state,s.tracking)=${f.stage} and` : sql``} ${f.folder ? sql`lower(sl.folder)=lower(${f.folder}) and` : sql``} ${gid ? sql`s.gid=${gid}` : sql`s.uid=${u.id} and s.gid is null`} order by s.id limit 20 offset ${f.page * 20}`,
     );
     if (!rows.length) return rows;
     const lids = rows.map((r) => r.lid).filter(Boolean);
@@ -396,9 +410,9 @@ route(
     ];
     check(
       s.url &&
-        steps.slice(0, 4).includes(s.tracking) &&
+        !["Отказ", "Съехались", "Архив"].includes(s.tracking) &&
         (d.action === "Отказ" ||
-          steps[steps.indexOf(s.tracking) + 1] === d.action),
+          steps[Math.max(0, steps.indexOf(s.tracking)) + 1] === d.action),
     );
     await query(
       sql`update saved set tracking=${d.action},track_version=track_version+1 where id=${s.id}`,
@@ -477,6 +491,11 @@ route(
     const rows = await query(
       sql`select ${columns},s.id sid from saved s join listing l on l.id=s.lid where s.id=any(${d.ids}::text[]) and ${t ? sql`s.gid=${t.id}` : sql`s.gid is null and s.uid=${u.id}`} and l.state='Опубликовано' and l.expires>now() order by l.rent,l.id limit 3`,
     );
+    const external = await query(
+      sql`select s.id,s.url,s.title,s.price,s.ext,s.ext_version from saved s where s.url is not null and s.id=any(${d.ids}::text[]) and ${t ? sql`s.gid=${t.id}` : sql`s.gid is null and s.uid=${u.id}`}`,
+    );
+    rows.push(...external.map(externalCard));
+    rows.sort((a, b) => a.rent - b.rent);
     check(rows.length === d.ids.length, "Один из вариантов недоступен", 404);
     return Promise.all(
       rows.map(async (l) => ({
@@ -737,9 +756,9 @@ route(
     check(!d.responsible || members.includes(d.responsible));
     if (d.stage)
       check(
-        s.lid &&
+        (s.url || s.lid) &&
           !(await first(
-            sql`select id from request where lid=${s.lid} and gid is not distinct from ${s.gid}::text and (not done or state='Заселились')`,
+            sql`select id from request where lid=${s.lid} and ${u.id}=any(participants) and gid is not distinct from ${s.gid}::text and (not done or state='Заселились')`,
           )),
         "Этап определяет заявка",
       );
