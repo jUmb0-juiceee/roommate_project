@@ -222,6 +222,8 @@ async function start() {
   tick();
   setInterval(tick, 60000).unref();
   app.enableShutdownHooks();
+  // Keep the upstream socket alive beyond the proxy's idle reuse window.
+  app.getHttpServer().keepAliveTimeout = 65000;
   await app.listen(
     4000,
     process.env.CONTAINER === "true" ? "0.0.0.0" : "127.0.0.1",

@@ -16,7 +16,14 @@ test("responsive private and public pages", async ({ page }) => {
       "/listings?new=1",
       "/profile",
     ]) {
+      const catalogue =
+        route === "/housing"
+          ? page.waitForResponse((r) => r.url().includes("/api/v1/listings?"), {
+              timeout: 15000,
+            })
+          : null;
       await page.goto(route);
+      if (catalogue) expect((await catalogue).status()).toBe(200);
       await page
         .locator("header")
         .getByText("Тестовый пользователь")
