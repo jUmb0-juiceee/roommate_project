@@ -2,7 +2,7 @@ import { z } from "zod";
 import { route, byId, id, page, empty } from "./routes";
 import { query, check, first, one, sql, notify, Row } from "./db";
 import { match } from "./matching";
-import { money, text } from "../../packages/contracts";
+import { visibleExtras, money, text } from "../../packages/contracts";
 import { recruiting, fitsThird, stopForBlock } from "./groups";
 export async function active(uid: string) {
   return (
@@ -21,7 +21,7 @@ export async function allowed(a: string, b: string) {
 }
 const filters = z.strictObject({
   page,
-  scope: z.enum(["all", "in", "out", "skip"]).default("all"),
+  scope: z.enum(["all", "in", "out", "skip", "saved"]).default("all"),
   district: text.optional(),
   city: text.optional(),
   goal: text.optional(),
@@ -32,8 +32,20 @@ const filters = z.strictObject({
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
   sort: text.optional(),
+  months: z.coerce.number().int().min(1).max(120).optional(),
+  hobby: text.optional(),
+  social: text.optional(),
   id: id.optional(),
 });
+function extrasFit(f: Row, p: Row) {
+  if (f.months && (f.months < p.min || f.months > p.max)) return false;
+  if (!f.hobby && !f.social) return true;
+  const extra = visibleExtras(p);
+  return (
+    (!f.social || extra.social === f.social) &&
+    (!f.hobby || extra.interests?.toLowerCase().includes(f.hobby.toLowerCase()))
+  );
+}
 route("GET people", filters, async (f, u) => {
   const a = await active(u.id),
     limit = 20 * (f.page + 1);
@@ -41,9 +53,9 @@ route("GET people", filters, async (f, u) => {
   let rows: Row[] = [],
     after = "";
   for (;;) {
-    const batch = await query(sql`select a.id,a.profile,a.seen,i.kind,
+    const batch = await query(sql`select a.id,a.profile,a.seen,i.kind,b.note,
  ${f.scope === "in" && !team ? sql`exists(select from member where uid=a.id)` : sql`false`} as grouped from account a
- left join interest i on i.src=${u.id} and i.dst=a.id and (i.until is null or i.until>now())
+ left join candidate b on b.target=a.id and b.uid=${u.id} left join interest i on i.src=${u.id} and i.dst=a.id and (i.until is null or i.until>now())
  where a.state='Активна' and a.status='active' and a.id<>${u.id} and a.city=${a.city} and a.id>${after}
  and a.startdate<=${a.enddate}::date and a.enddate>=${a.startdate}::date
  and a.budget between ${f.min || 0} and ${f.max ?? 10000000}
@@ -52,7 +64,7 @@ route("GET people", filters, async (f, u) => {
  and (not exists(select from member where uid=a.id) ${!team && f.scope === "in" ? sql`or exists(select from team t where t.leader=a.id and cardinality(t.recruiting)=2)` : sql``})
  ${team ? sql`and not exists(select from barriers where src=any(${team.map((p) => p.id)}::text[]) and dst=a.id)` : sql``}
  ${f.id ? sql`and a.id=${f.id}` : sql``}
- ${f.scope === "in" ? sql`and exists(select from interest where src=a.id and dst=${u.id} and kind='like') and i.kind is null` : f.scope === "all" ? sql`and i.kind is null` : sql`and i.kind=${f.scope === "out" ? "like" : "skip"}`}
+ ${f.scope === "saved" ? sql`and b.uid is not null` : f.scope === "in" ? sql`and exists(select from interest where src=a.id and dst=${u.id} and kind='like') and i.kind is null` : f.scope === "all" ? sql`and i.kind is null` : sql`and i.kind=${f.scope === "out" ? "like" : "skip"}`}
  ${f.city ? sql`and a.city=${f.city}` : sql``}${f.district ? sql`and (${f.district}=any(a.districts) or cardinality(a.districts)=0)` : sql``}
  ${f.from ? sql`and a.enddate>=${f.from}::date` : sql``}${f.to ? sql`and a.startdate<=${f.to}::date` : sql``}
  ${f.goal ? sql`and profile->>'goal'=${f.goal}` : sql``}${f.pet ? sql`and profile->>'pet'=${f.pet}` : sql``}${f.smoke ? sql`and profile->>'smoke'=${f.smoke}` : sql``}
@@ -60,7 +72,7 @@ route("GET people", filters, async (f, u) => {
     for (const item of batch) {
       const p = item.profile,
         m = match(a, p);
-      if (!m || (team && !fitsThird(team, p))) continue;
+      if (!m || !extrasFit(f, p) || (team && !fitsThird(team, p))) continue;
       if (item.grouped) {
         const group = await recruiting(item.id);
         if (
@@ -96,6 +108,16 @@ route("GET people", filters, async (f, u) => {
       } = p;
       rows.push({
         id: item.id,
+        saved: item.note !== null,
+        note: item.note,
+        extras: visibleExtras(p),
+        gallery: p.gallery,
+        common: districts.filter((d: string) => a.districts.includes(d)),
+        window: [
+          a.startdate > startdate ? a.startdate : startdate,
+          a.enddate < enddate ? a.enddate : enddate,
+        ],
+        difference: budget - a.budget,
         third: item.third || !!team,
         seen: item.seen,
         name,
@@ -120,7 +142,11 @@ route("GET people", filters, async (f, u) => {
     }
     rows.sort(
       (a, b) =>
-        (f.sort === "Свежие" ? 0 : b.score - a.score) ||
+        (f.sort === "Бюджет"
+          ? a.budget - b.budget
+          : f.sort === "Свежие"
+            ? 0
+            : b.score - a.score) ||
         b.seen - a.seen ||
         a.id.localeCompare(b.id),
     );
@@ -417,6 +443,7 @@ export async function alertCandidates(candidate: string, p: Row) {
         (f.district &&
           p.districts.length &&
           !p.districts.includes(f.district)) ||
+        !extrasFit(f, p) ||
         !match(p, r.profile)
       )
         continue;
@@ -435,3 +462,27 @@ export async function alertCandidates(candidate: string, p: Row) {
     last = rows.at(-1)!.id;
   }
 }
+
+route(
+  "POST people/save",
+  z.strictObject({
+    id,
+    note: z.string().trim().max(800).optional(),
+    remove: z.boolean().optional(),
+  }),
+  async (d, u) => {
+    if (d.remove) {
+      await query(
+        sql`delete from candidate where uid=${u.id} and target=${d.id}`,
+      );
+      return;
+    }
+    await allowed(u.id, d.id);
+    const a = await active(u.id),
+      b = await active(d.id);
+    check(match(a, b));
+    await query(
+      sql`insert into candidate(uid,target,note) values(${u.id},${d.id},${d.note ?? ""}) on conflict(uid,target) do update set note=excluded.note`,
+    );
+  },
+);

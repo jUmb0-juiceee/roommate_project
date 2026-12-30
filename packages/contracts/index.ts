@@ -1,5 +1,13 @@
 import { z } from "zod";
-export const goals = ["Сосед", "Квартира", "Комната", "Подселение"] as const;
+export const goals = [
+  "Сосед",
+  "Квартира",
+  "Комната",
+  "Подселение",
+  "Ищу группу",
+  "Будущий переезд",
+  "Ищу замену",
+] as const;
 export const yes = ["Да", "Нет"] as const;
 export const rules = ["Строго", "Желательно", "Неважно"] as const;
 export const habits = ["sleep", "clean", "noise", "guests"] as const;
@@ -7,6 +15,31 @@ export const money = z.coerce.number().int().min(0).max(10000000);
 export const text = z.string().trim().min(1).max(100);
 export const optional = (s: z.ZodType) =>
   z.union([z.literal(""), s]).optional();
+export const extraFields = {
+  interests: "Интересы",
+  work: "Учёба или работа",
+  employment: "Занятость",
+  routine: "Распорядок дня",
+  social: "Общение",
+  leisure: "Досуг",
+  cooking: "Готовка",
+  shared: "Общие помещения",
+  experience: "Опыт аренды",
+  ideal: "Идеальный сосед",
+  remote: "Работа из дома",
+};
+export const socialLevels = [
+  "Личное пространство",
+  "По ситуации",
+  "Люблю общение",
+] as const;
+export function visibleExtras(p: Record<string, any>) {
+  return Object.fromEntries(
+    Object.keys(extraFields)
+      .filter((k) => p[k] && !p.hidden?.includes(k))
+      .map((k) => [k, p[k]]),
+  );
+}
 export const profile = z.strictObject({
   name: text,
   bio: z.string().max(800).optional(),
@@ -37,6 +70,21 @@ export const profile = z.strictObject({
   pets: z.enum(["Можно", "Нежелательно", "Нельзя"]),
   smoking: z.enum(["Можно", "Нежелательно", "Нельзя"]),
   remote: optional(z.enum(yes)),
+  interests: text.optional(),
+  work: text.optional(),
+  employment: text.optional(),
+  routine: text.optional(),
+  social: z.enum(socialLevels).optional(),
+  leisure: text.optional(),
+  cooking: text.optional(),
+  shared: text.optional(),
+  experience: text.optional(),
+  ideal: text.optional(),
+  hidden: z
+    .array(z.enum(Object.keys(extraFields)))
+    .max(11)
+    .optional(),
+  gallery: z.array(z.uuid()).max(4).optional(),
   avatar: optional(z.string().uuid()),
 });
 export const complete = profile.refine(

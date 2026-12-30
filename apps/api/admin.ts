@@ -171,6 +171,8 @@ route(
     );
     check(await verify(a.hash, d.password), "Неверный пароль", 403);
     await disable(u.id, "deleted");
+    await query(sql`delete from candidate where uid=${u.id} or target=${u.id}`);
+    await query(sql`delete from introduction where uid=${u.id}`);
     await query(sql`delete from discussion where uid=${u.id}`);
     await query(sql`delete from decision where snapshot->>'uid'=${u.id}`);
     await query(

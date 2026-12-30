@@ -2,7 +2,19 @@ import { atomic, query, sql, notify } from "./db";
 import { stopRequests } from "./groups";
 export function maintain() {
   return atomic(async () => {
+    await query(
+      sql`update account set state='Активна',resume_on=null,seen=now() where resume_on<=current_date and state='Пауза' and status='active'`,
+    );
     await query(sql`delete from invite where expires<=now()`);
+    const due = await query(
+      sql`update meeting m set reminded=true from chat c where m.cid=c.id and not c.closed and not m.reminded and m.state='Подтверждено' and m.slot between now() and now()+interval '1 hour' and exists(select from module where name='Знакомство' and enabled) and not exists(select from barriers where src=c.a and dst=c.b) returning c.a,c.b,m.cid`,
+    );
+    for (const m of due)
+      await notify(
+        [m.a, m.b],
+        "Знакомство в ближайший час",
+        "/messages?id=" + m.cid,
+      );
     await query(sql`delete from session where expires<=now()`);
     await stopRequests(
       sql`l.expires<=now() and r.state not in ('Просмотр подтверждён','Посмотрели')`,

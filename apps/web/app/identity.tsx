@@ -3,6 +3,9 @@ import { useState } from "react";
 import { Fields, Field, Data, useAction, api, flash, Act } from "./ui";
 import {
   complete,
+  extraFields,
+  visibleExtras,
+  socialLevels,
   goals,
   yes,
   rules,
@@ -179,7 +182,8 @@ export function Profile({
   initial: Data;
   refData: Data;
 }) {
-  const { state, ...values } = initial;
+  const { state, resumeOn, ...values } = initial;
+  const [until, pause] = useState(resumeOn || "");
   const [step, set] = useState(0),
     send = useAction();
   const { register, getValues, watch, setValue } = useForm<Data>({
@@ -250,14 +254,64 @@ export function Profile({
     }
     return send(
       "profile",
-      { state, data },
+      { state, data, resumeOn: state === "Пауза" && until ? until : undefined },
       state === "Активна" ? "/people" : "/profile",
     );
   };
-  const avatar = watch("avatar");
+  const avatar = watch("avatar"),
+    gallery = watch("gallery") || [],
+    hidden: string[] = watch("hidden") || [];
+  const required = steps.flat().filter((f) => !f[3]);
+  const percent = Math.round(
+    (100 * required.filter(([k]) => !!watch(k)).length) / required.length,
+  );
   return (
     <article className="narrow">
       <h2>Анкета · {state}</h2>
+      <p>Основные поля заполнены на {percent}%</p>
+      {step === 0 && (
+        <details>
+          <summary>Больше обо мне · по желанию</summary>
+          <p>Дополнительные фотографии видны вместе с анкетой.</p>
+          <Upload
+            max={4}
+            ids={gallery}
+            onChange={(v) => setValue("gallery", v)}
+          />
+          {Object.entries(extraFields).map(([k, label]) => (
+            <div key={k}>
+              {k !== "remote" && (
+                <Fields
+                  fields={[
+                    [
+                      k,
+                      label,
+                      k === "social" ? [...socialLevels] : "text",
+                      true,
+                    ],
+                  ]}
+                  register={register}
+                />
+              )}
+              <label>
+                <input
+                  type="checkbox"
+                  checked={hidden.includes(k)}
+                  onChange={(e) =>
+                    setValue(
+                      "hidden",
+                      e.target.checked
+                        ? [...hidden, k]
+                        : hidden.filter((x) => x !== k),
+                    )
+                  }
+                />{" "}
+                Скрыть «{label}»
+              </label>
+            </div>
+          ))}
+        </details>
+      )}
       <p>
         Шаг {step + 1} из 3 · {["Знакомство", "Условия", "Привычки"][step]}
       </p>
@@ -325,9 +379,46 @@ export function Profile({
           {watch("name")} {watch("age")}
         </h2>
         <p>{watch("bio")}</p>
+        {[avatar, ...gallery].filter(Boolean).map((id) => (
+          <img
+            key={id}
+            className="avatar"
+            src={"/api/v1/media?id=" + id}
+            alt="Фото анкеты"
+          />
+        ))}
+        {Object.entries(visibleExtras(watch())).map(([k, v]) => (
+          <p key={k}>
+            {extraFields[k as keyof typeof extraFields]} · {String(v)}
+          </p>
+        ))}
         {watch("goal")} · {watch("budget")} ₽ ·{" "}
         {watch("districts")?.join(", ") || "Любой район"}
       </details>
+      {["Активна", "Пауза", "Скрыта", "Заполнена"].includes(state) && (
+        <details>
+          <summary>Управление поиском</summary>
+          <label>
+            Автоматически возобновить с даты (UTC)
+            <input
+              type="date"
+              value={until}
+              onChange={(e) => pause(e.target.value)}
+            />
+          </label>
+          <div className="row">
+            <button onClick={() => save("Пауза")}>Приостановить поиск</button>
+            <button onClick={() => save("Активна")}>
+              {state === "Активна"
+                ? "Обновить актуальность"
+                : "Возобновить поиск"}
+            </button>
+            <button onClick={() => save("Скрыта")}>
+              Жильё найдено · скрыть
+            </button>
+          </div>
+        </details>
+      )}
       <a href="/blocks">Настройки, сеансы и поддержка →</a>
       <Act path="auth/logout" next="/">
         Выйти

@@ -95,9 +95,14 @@ route(
 );
 route("GET profile", empty, async (_, u) => {
   const a = await one(
-    sql`select profile,name,state from account where id=${u.id}`,
+    sql`select profile,name,state,resume_on::text from account where id=${u.id}`,
   );
-  return { ...a.profile, name: a.name, state: a.state };
+  return {
+    ...a.profile,
+    name: a.name,
+    state: a.state,
+    resumeOn: a.resume_on ?? undefined,
+  };
 });
 export async function assets(ids: string[], uid: string) {
   for (const id of ids)
@@ -114,9 +119,10 @@ route(
   "POST profile",
   z.strictObject({
     state: z.enum(["Черновик", "Заполнена", "Активна", "Пауза", "Скрыта"]),
+    resumeOn: z.iso.date().optional(),
     data: profile.partial(),
   }),
-  async ({ state, data }, u) => {
+  async ({ state, data, resumeOn }, u) => {
     if (state !== "Черновик") complete.parse(data);
     const old = await one(sql`select profile from account where id=${u.id}`);
     const keys = [
@@ -164,9 +170,19 @@ route(
       );
     }
     if (data.city) await area(data.city, data.districts || []);
+    if (resumeOn)
+      check(
+        state === "Пауза" && resumeOn > new Date().toISOString().slice(0, 10),
+        "Укажите будущую дату",
+      );
+    if (state !== "Активна")
+      await query(
+        sql`delete from invite where uid=${u.id} or gid in(select gid from member where uid=${u.id})`,
+      );
+    if (data.gallery) await assets(data.gallery, u.id);
     if (data.avatar) await assets([String(data.avatar)], u.id);
     await query(
-      sql`update account set name=${data.name || u.name},profile=${JSON.stringify(data)}::jsonb,city=${data.city ?? null},state=${state},districts=${data.districts || []}::text[],budget=${data.budget ?? null}::int,startdate=${data.startdate ?? null}::date,enddate=${data.enddate ?? null}::date,avatar=${data.avatar || null},seen=now() where id=${u.id}`,
+      sql`update account set resume_on=${resumeOn ?? null}::date,name=${data.name || u.name},profile=${JSON.stringify(data)}::jsonb,city=${data.city ?? null},state=${state},districts=${data.districts || []}::text[],budget=${data.budget ?? null}::int,startdate=${data.startdate ?? null}::date,enddate=${data.enddate ?? null}::date,avatar=${data.avatar || null},seen=now() where id=${u.id}`,
     );
     if (state === "Активна")
       await (await import("./people")).alertCandidates(u.id, data);
@@ -233,12 +249,14 @@ route(
     const a = await one(sql`select purpose from asset where id=${id}`);
     if (a.purpose === "chat") {
       check(u.id, "Войдите", 401);
-      const m = await one(sql`select m.cid from message m join reader r on r.cid=m.cid and r.uid=${u.id} where m.attachment=${id} and m.id>r.floor_id`);
+      const m = await one(
+        sql`select m.cid from message m join reader r on r.cid=m.cid and r.uid=${u.id} where m.attachment=${id} and m.id>r.floor_id`,
+      );
       const { chat } = await import("./people");
       await chat(u.id, m.cid);
     } else
       await one(
-        sql`select id from asset where id=${id} and (uid=${u.id || ""} or exists(select from listing where ${id}=any(photos) and ((state='Опубликовано' and expires>now()) or ${["admin", "moderator"].includes(u.role)})) or exists(select from account where avatar=${id} and state='Активна' and status='active' and ${!!u.id} and not exists(select from barriers where src=${u.id || ""} and dst=account.id)))`,
+        sql`select id from asset where id=${id} and (uid=${u.id || ""} or exists(select from listing where ${id}=any(photos) and ((state='Опубликовано' and expires>now()) or ${["admin", "moderator"].includes(u.role)})) or exists(select from account where (avatar=${id} or profile->'gallery' @> jsonb_build_array(${id}::text)) and state='Активна' and status='active' and ${!!u.id} and not exists(select from barriers where src=${u.id || ""} and dst=account.id)))`,
       );
     res.type("image/webp").send(await storage.get(id));
   },
@@ -246,11 +264,11 @@ route(
 );
 export async function collectDeleted() {
   const rows = await query(
-    sql`select s.id from asset s join account a on s.uid=a.id where (a.status='deleted' or s.created<now()-interval '24 hours') and not exists(select from account where avatar=s.id) and not exists(select from listing where s.id=any(photos)) and not exists(select from message where attachment=s.id) order by s.id limit 100`,
+    sql`select s.id from asset s join account a on s.uid=a.id where (a.status='deleted' or s.created<now()-interval '24 hours') and not exists(select from account where avatar=s.id or profile->'gallery' @> jsonb_build_array(s.id)) and not exists(select from listing where s.id=any(photos)) and not exists(select from message where attachment=s.id) order by s.id limit 100`,
   );
   for (const r of rows) {
     const removed = await first(
-      sql`delete from asset where id=${r.id} and not exists(select from listing where ${r.id}=any(photos)) and not exists(select from account where avatar=${r.id}) and not exists(select from message where attachment=${r.id}) returning id`,
+      sql`delete from asset where id=${r.id} and not exists(select from listing where ${r.id}=any(photos)) and not exists(select from account where avatar=${r.id} or profile->'gallery' @> jsonb_build_array(${r.id}::text)) and not exists(select from message where attachment=${r.id}) returning id`,
     );
     if (removed) await storage.remove(id.parse(r.id));
   }

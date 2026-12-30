@@ -1,8 +1,14 @@
 import { useEffect, useState, useRef } from "react";
 import { Act, List, Data, Form, Fields, api, flash, Field } from "./ui";
 import { useAction } from "./ui";
+import { Intro } from "./intro";
 import { Settings } from "./settings";
-import { goals, yes } from "../../../packages/contracts";
+import {
+  goals,
+  yes,
+  extraFields,
+  socialLevels,
+} from "../../../packages/contracts";
 export function Report({
   kind,
   target,
@@ -194,6 +200,7 @@ function Thread({ id, me }: Data) {
     <article className="narrow w-full">
       <a href="/messages">← Все диалоги</a>
       <h2>{c.name || c.kind}</h2>
+      {other && !c.closed && <Intro key={id} id={id} me={me} />}
       <div className="row">
         <Act path="conversations/options" data={{ id, muted: !c.muted }}>
           {c.muted ? "Включить уведомления" : "Без уведомлений"}
@@ -367,6 +374,7 @@ function locationPath() {
   return typeof window === "undefined" ? "/" : location.pathname;
 }
 export function People({ path, params, me, refData }: Data) {
+  const [picked, pick] = useState<Data[]>([]);
   const scope = params.get("scope") || "all";
   if (path === "blocks")
     return (
@@ -471,14 +479,49 @@ export function People({ path, params, me, refData }: Data) {
   return (
     <>
       <h1>Соседи</h1>
+      {picked.length > 0 && (
+        <section>
+          <h2>Сравнение · {picked.length}/3</h2>
+          <div className="cards">
+            {picked.map((p) => (
+              <article key={p.id}>
+                <strong>
+                  {p.name} · {p.score}%
+                </strong>
+                <p>
+                  {p.budget} ₽ · {p.window.join(" — ")}
+                </p>
+                <p>{p.common.join(", ") || "Район уточнить"}</p>
+                <p>
+                  Сон · {p.sleep}. Чистота {p.clean}, гости {p.guests}, шум{" "}
+                  {p.noise}
+                </p>
+                <button
+                  onClick={() => pick(picked.filter((x) => x.id !== p.id))}
+                >
+                  Убрать
+                </button>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
       <nav>
-        {["all", "in", "out", "skip"].map((s, i) => (
+        {["all", "in", "out", "skip", "saved"].map((s, i) => (
           <a
             key={s}
             className={scope === s ? "active" : ""}
             href={"/people?scope=" + s}
           >
-            {["Поиск", "Входящие", "Отправленные", "Пропущенные"][i]}
+            {
+              [
+                "Поиск",
+                "Входящие",
+                "Отправленные",
+                "Пропущенные",
+                "Сохранённые",
+              ][i]
+            }
           </a>
         ))}
         <a href="/messages">Совпадения и чаты</a>
@@ -530,7 +573,10 @@ export function People({ path, params, me, refData }: Data) {
             ["goal", "Цель", [...goals]],
             ["pet", "Есть питомец", [...yes]],
             ["smoke", "Курит", [...yes]],
-            ["sort", "Сортировка", ["Совместимость", "Свежие"]],
+            ["months", "Срок в месяцах", "number"],
+            ["hobby", "Интерес или увлечение", "text"],
+            ["social", "Формат общения", [...socialLevels]],
+            ["sort", "Сортировка", ["Совместимость", "Свежие", "Бюджет"]],
           ]}
         />
       )}
@@ -581,6 +627,35 @@ export function People({ path, params, me, refData }: Data) {
             <details>
               <summary>Открыть анкету</summary>
               <p>{p.bio}</p>
+              {p.gallery?.map((id: string) => (
+                <img
+                  key={id}
+                  className="cover"
+                  alt="Фото анкеты"
+                  src={"/api/v1/media?id=" + id}
+                />
+              ))}
+              {Object.entries(p.extras || {}).map(([k, v]) => (
+                <p key={k}>
+                  {extraFields[k as keyof typeof extraFields]} · {String(v)}
+                </p>
+              ))}
+              <p>
+                Общее окно въезда · {p.window.join(" — ")}. Разница бюджетов{" "}
+                {Math.abs(p.difference)} ₽.{" "}
+                {p.common.join(", ") || "Уточните районы."}
+              </p>
+              {!p.extras?.social && (
+                <p>
+                  Формат общения не указан. Сколько времени хочется проводить
+                  вместе?
+                </p>
+              )}
+              {Object.entries(p.breakdown)
+                .filter(([, v]) => Number(v) < 70)
+                .map(([k]) => (
+                  <p key={k}>Обсудите различия · {k}</p>
+                ))}
               {p.goal} · {p.size} чел. · {p.sleep} режим
               <br />
               Курит — {p.smoke}, питомец — {p.pet}
@@ -591,6 +666,30 @@ export function People({ path, params, me, refData }: Data) {
                   {k} · {String(v)}%
                 </p>
               ))}
+              <Form
+                path="people/save"
+                extra={{ id: p.id }}
+                fields={[["note", "Личная заметка", "textarea", true]]}
+                value={{ note: p.note }}
+                title={p.saved ? "Сохранить заметку" : "Сохранить кандидата"}
+              />
+              {p.saved && (
+                <Act
+                  path="people/save"
+                  data={{ id: p.id, remove: true }}
+                  confirmText="Удалить вместе с заметкой?"
+                >
+                  Удалить из сохранённых
+                </Act>
+              )}
+              <button
+                disabled={
+                  picked.length >= 3 || picked.some((x) => x.id === p.id)
+                }
+                onClick={() => pick([...picked, p])}
+              >
+                К сравнению
+              </button>
               <Report target={p.id} kind="Анкета" />
               <Block id={p.id} />
             </details>

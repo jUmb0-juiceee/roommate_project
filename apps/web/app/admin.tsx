@@ -1,14 +1,32 @@
-import { List, Form, Data, useData } from "./ui";
+import { Act, List, Form, Data, useData } from "./ui";
 import { Analytics } from "./settings";
 import { Listing } from "./housing";
 export function Admin({ params, me }: Data) {
   const tab = params.get("tab") || "listings",
     admin = me.role === "admin",
     stats = useData(admin ? "admin/overview" : "");
+  const modules = useData<Data[]>(admin ? "modules" : "");
   const q = encodeURIComponent(params.get("q") || "");
   return (
     <>
       <h1>Управление</h1>
+      {admin && (
+        <details>
+          <summary>Экспериментальные модули</summary>
+          <p>Отключение сохраняет данные.</p>
+          {modules.data?.map((m) => (
+            <p key={m.name}>
+              {m.name}{" "}
+              <Act
+                path="admin/modules"
+                data={{ name: m.name, enabled: !m.enabled }}
+              >
+                {m.enabled ? "Отключить" : "Включить"}
+              </Act>
+            </p>
+          ))}
+        </details>
+      )}
       <nav>
         {[
           "listings",

@@ -103,6 +103,13 @@ export function match(a: Row, b: Row) {
     10,
     avg([values.guests, values.noise].filter(Number.isFinite)),
   );
+  if (
+    a.social &&
+    b.social &&
+    !a.hidden?.includes("social") &&
+    !b.hidden?.includes("social")
+  )
+    add("Общение", 5, Number(a.social === b.social));
   add("Курение и питомцы", 10, avg(tolerances));
   return { score: total ? Math.round((100 * sum) / total) : null, breakdown };
 }
