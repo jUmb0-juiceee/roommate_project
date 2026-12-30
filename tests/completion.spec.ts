@@ -229,3 +229,58 @@ test("sync changes beyond latest page and revoke access", async ({
   expect((await b.request.get(path)).ok()).toBe(false);
   await b.close();
 });
+
+test("series snapshots, independent payer and departure totals", async ({
+  page: a,
+  browser,
+}) => {
+  const b = await browser.newPage(),
+    x = await user(a, "Кира"),
+    y = await user(b, "Макс");
+  await ok(a.request, "interests", { id: y, action: "like" });
+  await ok(b.request, "interests", { id: x, action: "like" });
+  await ok(a.request, "groups/invite", { id: y });
+  const group = await (await a.request.get("/api/v1/groups")).json();
+  await ok(b.request, "groups/respond", { id: group.id, accept: true });
+  const period = (await (await a.request.get("/api/v1/periods")).json())[0].id;
+  const { id } = await ok(a.request, "routines", {
+    period,
+    kind: "Расходы",
+    title: "Свет",
+    category: "Прочее",
+    begins: "2090-01-01",
+    frequency: "Месяц",
+    amount: 0,
+    people: [x],
+    payer: y,
+    method: "Веса",
+    weights: [2],
+    nonce: crypto.randomUUID(),
+  });
+  const edit = {
+    id,
+    version: 1,
+    next: "2090-02-01",
+    payer: x,
+    people: [x, y],
+    method: "Проценты",
+    weights: [4000, 6000],
+    amount: 100,
+  };
+  expect((await post(b.request, "routines/revise", edit)).ok()).toBe(false);
+  await ok(a.request, "routines/revise", edit);
+  const [o] = await (
+    await b.request.get("/api/v1/occurrences?id=" + id)
+  ).json();
+  expect(o.owner).toBe(y);
+  const pay = { id: o.id, version: 1, action: "Выполнено", amount: 999 };
+  expect((await post(a.request, "occurrence", pay)).ok()).toBe(false);
+  await ok(b.request, "occurrence", pay);
+  expect((await post(b.request, "occurrence", pay)).ok()).toBe(false);
+  const ledger = await (
+    await a.request.get("/api/v1/ledger?period=" + period)
+  ).json();
+  expect(ledger.transfers).toEqual([{ from: x, to: y, amount: 999 }]);
+  await ok(a.request, "routines/pause", { id, paused: true, end: true });
+  await b.close();
+});
