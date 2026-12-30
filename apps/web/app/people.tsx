@@ -171,36 +171,69 @@ function Thread({ id, me }: Data) {
       el.scrollTop = el.scrollHeight;
     last.current = rows.at(-1)?.id || 0;
   }, [rows, me.id]);
+  const oldest = useRef(0),
+    generation = useRef(0);
+  function merge(items: Data[], floor: number) {
+    set((prev) => {
+      const all = new Map(
+        prev.filter((x) => x.id > floor).map((x) => [x.id, x]),
+      );
+      for (const m of items)
+        if (m.id > floor && (all.get(m.id)?.sync_rev ?? -1) <= m.sync_rev)
+          all.set(m.id, m);
+      return [...all.values()].sort((a, b) => a.id - b.id);
+    });
+  }
   useEffect(() => {
     let stop = false,
       pos = 0,
-      timer: ReturnType<typeof setTimeout>,
-      delay = 3500;
+      revision: number | undefined,
+      floor = -1,
+      delay = 3000,
+      timer: ReturnType<typeof setTimeout>;
     async function poll() {
       if (!document.hidden)
         try {
-          const r = await api("messages?id=" + id + "&after=" + pos);
-          if (pos && !r.rows.length)
-            r.rows = (await api("messages?id=" + id)).rows;
+          const before = generation.current;
+          const r = await api(
+            "messages?id=" +
+              id +
+              (revision == null
+                ? ""
+                : "&since=" + revision + "&lowest=" + oldest.current),
+          );
           if (stop) return;
+          if (floor !== -1 && floor !== r.chat.floor_id) {
+            revision = undefined;
+            oldest.current = 0;
+            set([]);
+            pos = 0;
+            floor = -1;
+            timer = setTimeout(poll, 0);
+            return;
+          }
+          floor = r.chat.floor_id;
           chat(r.chat);
           err("");
-          delay = 3500;
-          if (!pos) older(r.rows.length === 40);
+          if (revision == null) {
+            older(r.rows.length === 40);
+            oldest.current = r.rows.length === 40 ? r.rows[0].id : 0;
+          }
           if (r.rows.length) {
-            set((prev) =>
-              Array.from(
-                new Map([...prev, ...r.rows].map((x) => [x.id, x])).values(),
-              ),
-            );
-            if (pos !== r.rows.at(-1).id) {
-              pos = r.rows.at(-1).id;
-              await api("messages/read", { id, pos });
+            merge(r.rows, floor);
+            const end = Math.max(...r.rows.map((m: Data) => m.id));
+            if (end > pos) {
+              await api("messages/read", { id, pos: end });
+              pos = end;
             }
           }
+          if (before === generation.current) revision = r.revision;
+          delay = r.revision < r.chat.sync_rev ? 100 : 3000;
         } catch (e) {
-          err(String(e));
-          delay = Math.min(delay * 2, 30000);
+          if (!stop) {
+            err(String(e));
+            delay = Math.min(delay * 2, 30000);
+          }
         }
       if (!stop) timer = setTimeout(poll, delay);
     }
@@ -271,7 +304,10 @@ function Thread({ id, me }: Data) {
                 "messages?id=" + id + "&before=" + rows[0].id,
               );
               anchor.current = box.current?.scrollHeight || 0;
-              set((prev) => [...r.rows, ...prev]);
+              if (r.chat.floor_id !== c.floor_id) return;
+              generation.current++;
+              oldest.current = r.rows.length === 40 ? r.rows[0].id : 0;
+              merge(r.rows, c.floor_id);
               older(r.rows.length === 40);
             } catch (e) {
               flash(String(e));
@@ -297,7 +333,10 @@ function Thread({ id, me }: Data) {
             {m.quote && !m.removed && <blockquote>{m.quote}</blockquote>}
             <small>
               {m.edited && !m.removed && "Изменено · "}
-              {m.name} · {new Date(m.created).toLocaleString("ru")}
+              {m.name} · {new Date(m.created).toLocaleString("ru")}{" "}
+              {m.uid === me.id &&
+                c.readers?.some((p: number) => p >= m.id) &&
+                " · прочитано"}
             </small>
             <p>{m.body}</p>
             {m.reactions?.map((r: Data, i: number) => (
@@ -529,7 +568,7 @@ export function People({ path, params, me, refData }: Data) {
     );
   if (path === "messages")
     return params.has("id") ? (
-      <Thread id={params.get("id")} me={me} />
+      <Thread key={params.get("id")} id={params.get("id")} me={me} />
     ) : (
       <>
         <h1>Сообщения</h1>

@@ -186,3 +186,46 @@ test("one-use link, revocation, departure, replacement and re-entry isolate peri
   ).toBe(404);
   expect((await group()).leader).toBe(x);
 });
+
+import { query, sql } from "../apps/api/db";
+test("sync changes beyond latest page and revoke access", async ({
+  page: a,
+  browser,
+}) => {
+  const b = await browser.newPage(),
+    x = await user(a, "Кира"),
+    y = await user(b, "Макс");
+  await ok(a.request, "interests", { id: y, action: "like" });
+  const { id } = await ok(b.request, "interests", { id: x, action: "like" });
+  const [row] = await query(
+    sql`insert into message(cid,uid,body) select ${id},${x},'Запись '||n::text from generate_series(1,45) n returning id`,
+  );
+  const mid = row.id,
+    path = "/api/v1/messages?id=" + id;
+  const { revision } = await (await b.request.get(path)).json();
+  if (!process.env.API_ONLY) {
+    await b.goto("/messages?id=" + id);
+    await b.getByRole("button", { name: "Ранее" }).click();
+    await expect(b.getByText("Запись 1", { exact: true })).toBeVisible();
+  }
+  await ok(a.request, "messages/change", { id, mid, body: "Исправление" });
+  const changes = async (s: number) =>
+    (await b.request.get(path + "&since=" + s)).json();
+  const update = await changes(revision);
+  expect(update.rows[0].body).toBe("Исправление");
+  if (!process.env.API_ONLY)
+    await expect(b.getByText("Исправление", { exact: true })).toBeVisible({
+      timeout: 12000,
+    });
+  await ok(b.request, "messages/mark", { id, mid, icon: "👍" });
+  expect((await changes(update.revision)).rows[0].reactions[0].mine).toBe(true);
+  await ok(a.request, "messages/change", { id, mid, body: null });
+  expect((await changes(revision)).rows[0].removed).toBe(true);
+  if (!process.env.API_ONLY)
+    await expect(b.getByText("Сообщение удалено", { exact: true })).toBeVisible(
+      { timeout: 12000 },
+    );
+  await ok(b.request, "block", { id: x });
+  expect((await b.request.get(path)).ok()).toBe(false);
+  await b.close();
+});

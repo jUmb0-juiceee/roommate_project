@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { route, byId, id, page, empty } from "./routes";
-import { query, check, first, one, sql, notify, Row } from "./db";
+import { atomic, query, check, first, one, sql, notify, Row } from "./db";
 import { match } from "./matching";
 import { visibleExtras, money, text } from "../../packages/contracts";
 import { recruiting, fitsThird, stopForBlock } from "./groups";
@@ -256,7 +256,7 @@ route("POST block", byId, async ({ id }, u) => {
 const permitted = (uid: string) =>
   sql`not exists(select from reader other join barriers b on b.dst=other.uid and b.src=${uid} where other.cid=c.id)`;
 const chats = (uid: string) =>
-  sql`select c.id,kind,closed,a,b,r.pos,r.floor_id,r.archived,r.muted,r.pinned,(select name from account where id=case when a=${uid} then b else a end) name from chat c join reader r on c.id=r.cid where r.uid=${uid} and ${permitted(uid)}`;
+  sql`select c.id,c.sync_rev,kind,closed,a,b,r.pos,r.floor_id,r.archived,r.muted,r.pinned,(select name from account where id=case when a=${uid} then b else a end) name from chat c join reader r on c.id=r.cid where r.uid=${uid} and ${permitted(uid)}`;
 export async function chat(uid: string, cid: string) {
   return one(sql`${chats(uid)} and c.id=${cid}`);
 }
@@ -280,17 +280,34 @@ route(
 const cursor = z.coerce.number().int().nonnegative();
 route(
   "GET messages",
-  z.strictObject({ id, after: cursor.optional(), before: cursor.optional() }),
-  async (f, u) => {
-    const c = await chat(u.id, f.id);
-    c.mark = await first(
-      sql`select m.id,m.body from reader r join message m on m.id=r.bookmark and m.cid=r.cid and m.id>r.floor_id where r.cid=${f.id} and r.uid=${u.id} and not removed`,
-    );
-    const rows = await query(
-      sql`select m.id,m.body,m.attachment,m.uid,a.name,m.created,m.edited,m.removed,case when not m.removed then (select jsonb_agg(jsonb_build_object('icon',icon,'mine',uid=${u.id})) from reaction where mid=m.id) end reactions,(select left(parent.body,160) from message parent where parent.id=m.reply and parent.cid=m.cid and parent.id>${c.floor_id}) quote from message m join account a on m.uid=a.id where cid=${f.id} and m.id>${Math.max(f.after || 0, c.floor_id)} and m.id<${f.before || 2147483647} order by m.id ${f.after ? sql`asc` : sql`desc`} limit 40`,
-    );
-    return { chat: c, rows: f.after ? rows : rows.reverse() };
-  },
+  z.strictObject({
+    id,
+    after: cursor.optional(),
+    before: cursor.optional(),
+    since: cursor.optional(),
+    lowest: cursor.optional(),
+  }),
+  async (f, u) =>
+    atomic(async () => {
+      const c = await chat(u.id, f.id);
+      const delta = f.since !== undefined;
+      c.readers = (
+        await query(
+          sql`select pos from reader where cid=${f.id} and uid<>${u.id}`,
+        )
+      ).map((x) => x.pos);
+      c.mark = await first(
+        sql`select m.id,m.body from reader r join message m on m.id=r.bookmark and m.cid=r.cid and m.id>r.floor_id where r.cid=${f.id} and r.uid=${u.id} and not removed`,
+      );
+      const rows = await query(
+        sql`select m.sync_rev,m.id,m.body,m.attachment,m.uid,a.name,m.created,m.edited,m.removed,case when not m.removed then (select jsonb_agg(jsonb_build_object('icon',icon,'mine',uid=${u.id})) from reaction where mid=m.id) end reactions,(select left(parent.body,160) from message parent where parent.id=m.reply and parent.cid=m.cid and parent.id>${c.floor_id}) quote from message m join account a on m.uid=a.id where m.cid=${f.id} and m.id>${c.floor_id}::int and ${delta ? sql`m.sync_rev>${f.since}::int and m.id>=${f.lowest ?? 0}::int order by m.sync_rev` : sql`m.id>${f.after ?? 0}::int and m.id<${f.before ?? 2147483647}::int order by m.id ${f.after ? sql`asc` : sql`desc`}`} limit 40`,
+      );
+      return {
+        chat: c,
+        rows: delta || f.after ? rows : rows.reverse(),
+        revision: delta && rows.length === 40 ? rows[39].sync_rev : c.sync_rev,
+      };
+    }),
 );
 route(
   "POST messages/send",
