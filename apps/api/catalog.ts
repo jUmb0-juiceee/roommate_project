@@ -4,6 +4,7 @@ import { one, query, check, first, sql, notify, Row } from "./db";
 import { assets, area } from "./identity";
 import { stopRequests, roster, membership, summary } from "./groups";
 import { money, text, optional, yes } from "../../packages/contracts";
+import { publishGroup } from "./watch";
 import { cost } from "./cost";
 const count = z.coerce.number().int().min(1).max(20);
 const kind = z.enum(["Квартира", "Комната", "Место"]);
@@ -227,7 +228,10 @@ route(
       sql`insert into audit(actor,target,action,reason) values(${u.id},${d.id},${d.action},${d.reason})`,
     );
     await notify([l.owner], "Объявление · " + d.action, "/listings");
-    if (d.action === "Опубликовано") await searchHits(d.id);
+    if (d.action === "Опубликовано") {
+      await searchHits(d.id);
+      await publishGroup(d.id);
+    }
     if (d.action === "Снято")
       await stopRequests(sql`r.lid=${d.id}`, "Снято модератором");
   },
@@ -307,6 +311,7 @@ route(
     page,
     group: z.literal("1").optional(),
     folder: text.optional(),
+    stage: text.optional(),
   }),
   async (f, u) => {
     const gid = f.group ? (await membership(u.id)).id : null;
@@ -315,7 +320,7 @@ route(
       ? (await roster(gid)).map((p) => ({ ...p.profile, id: p.id }))
       : [];
     const rows = await query(
-      sql`select s.id,s.uid,s.url,s.title,s.price,s.note,s.tracking,s.lid,s.revision,a.name,sl.folder,sl.tags,sl.note private_note from saved s join account a on a.id=s.uid left join saved_label sl on sl.sid=s.id and sl.uid=${u.id} where ${f.folder ? sql`lower(sl.folder)=lower(${f.folder}) and` : sql``} ${gid ? sql`s.gid=${gid}` : sql`s.uid=${u.id} and s.gid is null`} order by s.id limit 20 offset ${f.page * 20}`,
+      sql`select s.id,s.uid,s.url,s.title,s.price,s.note,coalesce(sys.state,s.tracking) tracking,sys.state system_stage,s.track_version,s.responsible,s.deadline::text,s.lid,s.revision,a.name,sl.folder,sl.tags,sl.note private_note from saved s join account a on a.id=s.uid left join saved_label sl on sl.sid=s.id and sl.uid=${u.id} left join lateral(select r.state from request r where r.lid=s.lid and r.gid is not distinct from s.gid and ${u.id}=any(r.participants) and (not r.done or r.state='Заселились') order by r.done,r.version desc limit 1) sys on true where ${f.stage ? sql`coalesce(sys.state,s.tracking)=${f.stage} and` : sql``} ${f.folder ? sql`lower(sl.folder)=lower(${f.folder}) and` : sql``} ${gid ? sql`s.gid=${gid}` : sql`s.uid=${u.id} and s.gid is null`} order by s.id limit 20 offset ${f.page * 20}`,
     );
     if (!rows.length) return rows;
     const lids = rows.map((r) => r.lid).filter(Boolean);
@@ -395,7 +400,10 @@ route(
         (d.action === "Отказ" ||
           steps[steps.indexOf(s.tracking) + 1] === d.action),
     );
-    await query(sql`update saved set tracking=${d.action} where id=${s.id}`);
+    await query(
+      sql`update saved set tracking=${d.action},track_version=track_version+1 where id=${s.id}`,
+    );
+    await stageLog(s.id, u.id, d.action);
   },
 );
 const savedFilter = filter.omit({
@@ -691,4 +699,59 @@ route("GET listings/prices", byId, async (d) =>
   query(
     sql`select p.created,p.rent from published_price p join listing l on l.id=p.lid where p.lid=${d.id} and l.state='Опубликовано' and l.expires>now() order by p.revision desc limit 30`,
   ),
+);
+
+async function stageLog(sid: string, uid: string, stage: string) {
+  await query(
+    sql`insert into stage_event(sid,actor,stage,epoch) select s.id,${uid},${stage},t.epoch from saved s left join team t on t.id=s.gid where s.id=${sid}`,
+  );
+}
+route("GET stages", byId, async (d, u) => {
+  await saved(d.id, u.id);
+  return query(
+    sql`select e.stage,e.created,a.name from stage_event e join saved s on s.id=e.sid join account a on a.id=e.actor left join team t on t.id=s.gid where e.sid=${d.id} and e.epoch is not distinct from t.epoch order by e.id desc limit 30`,
+  );
+});
+route(
+  "POST stages",
+  z.strictObject({
+    id,
+    version: z.number().int(),
+    stage: z
+      .enum([
+        "Сохранено",
+        "Изучается",
+        "Обсуждение с группой",
+        "Связаться",
+        "Решение",
+        "Отклонено",
+        "Архив",
+      ])
+      .optional(),
+    deadline: z.iso.date().optional(),
+    responsible: id.optional(),
+  }),
+  async (d, u) => {
+    const s = await saved(d.id, u.id);
+    const members = s.gid ? (await roster(s.gid)).map((m) => m.id) : [u.id];
+    check(!d.responsible || members.includes(d.responsible));
+    if (d.stage)
+      check(
+        s.lid &&
+          !(await first(
+            sql`select id from request where lid=${s.lid} and gid is not distinct from ${s.gid}::text and (not done or state='Заселились')`,
+          )),
+        "Этап определяет заявка",
+      );
+    await one(
+      sql`update saved set tracking=${d.stage ?? s.tracking},deadline=${d.deadline ?? null}::date,responsible=${d.responsible ?? null},reminded=false,track_version=track_version+1 where id=${d.id} and track_version=${d.version}::int returning id`,
+    );
+    await stageLog(
+      s.id,
+      u.id,
+      (d.stage ?? "План обновлён") + (d.deadline ? " · " + d.deadline : ""),
+    );
+    if (d.responsible && d.responsible !== u.id)
+      await notify([d.responsible], "Вы отвечаете за вариант жилья", "/group");
+  },
 );

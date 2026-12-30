@@ -8,6 +8,21 @@ export function maintain() {
     );
     await query(sql`delete from invite where expires<=now()`);
     await generate();
+    const plans = await query(
+      sql`update saved set reminded=true where not reminded and deadline<=current_date returning gid,uid,responsible`,
+    );
+    for (const p of plans)
+      await notify(
+        p.gid
+          ? (
+              await query(
+                sql`select uid from member where gid=${p.gid} and (${p.responsible}::text is null or uid=${p.responsible})`,
+              )
+            ).map((m) => m.uid)
+          : [p.uid],
+        "Срок по варианту жилья",
+        p.gid ? "/group" : "/housing",
+      );
     const tasks = await query(
       sql`update work_item w set reminded=true from team t,module f where t.id=w.gid and t.epoch=w.epoch and f.name=w.kind and f.enabled and w.kind<>'Расходы' and not w.reminded and w.state in ('Открыто','В работе') and w.due=current_date returning w.owner,w.participants`,
     );

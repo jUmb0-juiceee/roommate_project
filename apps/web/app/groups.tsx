@@ -1,4 +1,5 @@
 import { Form, List, Act, Data, useData } from "./ui";
+import { Watches } from "./tracker";
 import { Periods } from "./ledger";
 import { Workspace } from "./workspace";
 import { Agreement } from "./settings";
@@ -219,7 +220,8 @@ export function Groups({ me }: Data) {
       <Agreement g={g} me={me} />
       <h2>Общий список</h2>
       <a href="/housing?group=Да">Найти жильё для группы →</a>
-      <Saved group me={me} leader={leader} />
+      <Watches g={g} leader={leader} />
+      <Saved g={g} group me={me} leader={leader} />
     </>
   );
 }

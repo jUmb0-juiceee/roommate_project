@@ -81,3 +81,79 @@ test("private comparison and saved listing alerts", async ({
     ).status(),
   ).toBe(400);
 });
+
+test("shared watch matches publication, pauses after leave and isolates track history", async ({
+  page: a,
+  browser,
+}) => {
+  const b = await browser.newPage(),
+    c = await browser.newPage(),
+    d = await browser.newPage();
+  const x = await user(a, "Лена"),
+    y = await user(b, "Вова");
+  await user(c, "Автор");
+  await user(d, "Проверка", {}, "moderator");
+  await ok(a.request, "interests", { id: y, action: "like" });
+  await ok(b.request, "interests", { id: x, action: "like" });
+  await ok(a.request, "groups/invite", { id: y });
+  const group = async () => (await a.request.get("/api/v1/groups")).json();
+  await ok(b.request, "groups/respond", {
+    id: (await group()).id,
+    accept: true,
+  });
+  const w = await ok(a.request, "watches", {
+    epoch: (await group()).epoch,
+    title: "Двое",
+    district: "Невский",
+    maximum: 75000,
+    kind: "Квартира",
+  });
+  const { id } = await ok(c.request, "listings", listing);
+  await ok(c.request, "listings/action", { id, action: "На проверке" });
+  await ok(d.request, "admin/listings", {
+    id,
+    revision: 1,
+    action: "Опубликовано",
+    reason: "Одобрено",
+  });
+  const watches = async () =>
+    (await (await a.request.get("/api/v1/watches")).json())[0];
+  expect((await watches()).hits[0].lid).toBe(id);
+  expect(
+    (
+      await post(b.request, "watches/action", {
+        id: w.id,
+        version: 1,
+        action: "Удалить",
+      })
+    ).status(),
+  ).toBe(403);
+  const s = await ok(a.request, "saved/add", { id, group: true });
+  await ok(a.request, "stages", {
+    id: s.id,
+    version: 1,
+    stage: "Изучается",
+    responsible: y,
+    deadline: "2099-01-01",
+  });
+  const url = "/api/v1/stages?id=" + s.id;
+  expect((await (await b.request.get(url)).json())[0].stage).toContain(
+    "Изучается",
+  );
+  expect(
+    (
+      await (
+        await b.request.get(
+          "/api/v1/saved?group=1&stage=" + encodeURIComponent("Изучается"),
+        )
+      ).json()
+    )[0].responsible,
+  ).toBe(y);
+  await ok(b.request, "groups/leave");
+  expect((await b.request.get(url)).status()).toBe(404);
+  expect(await watches()).toMatchObject({
+    paused: true,
+    stale: true,
+    hits: null,
+  });
+});

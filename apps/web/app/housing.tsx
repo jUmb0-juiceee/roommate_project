@@ -1,3 +1,4 @@
+import { Tracker, stages } from "./tracker";
 import { equipment } from "../../../packages/contracts";
 import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
@@ -348,8 +349,10 @@ const linkFields: Field[] = [
   ["price", "Аренда, ₽", "number"],
   ["note", "Условия и заметка", "textarea", true],
 ];
-export function Saved({ me, group = false, leader }: Data) {
+export function Saved({ me, g, group = false, leader }: Data) {
   const [ids, set] = useState<string[]>([]);
+  const [stage, filterStage] = useState(""),
+    [compact, toggle] = useState(false);
   const [folder, choose] = useState("");
   const team = useData(!group ? "groups" : "");
   return (
@@ -370,6 +373,23 @@ export function Saved({ me, group = false, leader }: Data) {
           Все варианты
         </button>
       </form>
+      <label>
+        Этап поиска
+        <select value={stage} onChange={(e) => filterStage(e.target.value)}>
+          <option value="">Все этапы</option>
+          {stages.map((x) => (
+            <option key={x}>{x}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={compact}
+          onChange={(e) => toggle(e.target.checked)}
+        />
+        Компактный список
+      </label>
       {ids.length > 0 && (
         <>
           <h2>Сравнение · {ids.length} из 3</h2>
@@ -377,194 +397,207 @@ export function Saved({ me, group = false, leader }: Data) {
         </>
       )}
       <List
-        key={folder}
+        key={folder + stage}
         path={
           "saved?" +
+          (stage ? "stage=" + encodeURIComponent(stage) + "&" : "") +
           (group ? "group=1&" : "") +
           (folder ? "folder=" + encodeURIComponent(folder) : "")
         }
         poll={group}
-        render={(s) => (
-          <>
-            {s.listing?.live && (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={ids.includes(s.id)}
-                  disabled={ids.length === 3 && !ids.includes(s.id)}
-                  onChange={(e) =>
-                    set(
-                      e.target.checked
-                        ? [...ids, s.id]
-                        : ids.filter((k) => k !== s.id),
-                    )
-                  }
-                />{" "}
-                Сравнить
-              </label>
-            )}
-            <details>
-              <summary>
-                Личная заметка {s.folder && " · " + s.folder} {s.tags}
-              </summary>
-              <Form
-                path="saved/label"
-                extra={{ id: s.id }}
-                value={s}
-                fields={[
-                  ["folder", "Папка", "text", true],
-                  ["tags", "Метки", "text", true],
-                  ["private_note", "Только для меня", "textarea", true],
-                ]}
-                title="Сохранить заметку"
-              />
-            </details>
-            {group && <small>Добавил участник · {s.name}</small>}
-            {s.lid ? (
-              <Listing l={s.listing} me={me} group={group} scope="saved" />
-            ) : (
-              <>
-                <h2>
-                  {s.title} · {s.price} ₽
-                </h2>
-                <p>{s.note}</p>
-                <a
-                  className="btn"
-                  href={s.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Открыть источник ↗
-                </a>
-                <p>Вне сервиса · со слов пользователя · {s.tracking}</p>
-                {!["Отказ", "Съехались"].includes(s.tracking) && (
+        render={(s) =>
+          compact ? (
+            <>
+              <strong>{s.listing?.title || s.title}</strong>
+              <Tracker s={s} g={g} />
+            </>
+          ) : (
+            <>
+              <Tracker s={s} g={g} />
+              {s.listing?.live && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={ids.includes(s.id)}
+                    disabled={ids.length === 3 && !ids.includes(s.id)}
+                    onChange={(e) =>
+                      set(
+                        e.target.checked
+                          ? [...ids, s.id]
+                          : ids.filter((k) => k !== s.id),
+                      )
+                    }
+                  />{" "}
+                  Сравнить
+                </label>
+              )}
+              <details>
+                <summary>
+                  Личная заметка {s.folder && " · " + s.folder} {s.tags}
+                </summary>
+                <Form
+                  path="saved/label"
+                  extra={{ id: s.id }}
+                  value={s}
+                  fields={[
+                    ["folder", "Папка", "text", true],
+                    ["tags", "Метки", "text", true],
+                    ["private_note", "Только для меня", "textarea", true],
+                  ]}
+                  title="Сохранить заметку"
+                />
+              </details>
+              {group && <small>Добавил участник · {s.name}</small>}
+              {s.lid ? (
+                <Listing l={s.listing} me={me} group={group} scope="saved" />
+              ) : (
+                <>
+                  <h2>
+                    {s.title} · {s.price} ₽
+                  </h2>
+                  <p>{s.note}</p>
+                  <a
+                    className="btn"
+                    href={s.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Открыть источник ↗
+                  </a>
+                  <p>Вне сервиса · со слов пользователя · {s.tracking}</p>
+                  {!["Отказ", "Съехались"].includes(s.tracking) && (
+                    <Form
+                      path="tracking"
+                      title="Обновить вручную"
+                      extra={{ id: s.id }}
+                      fields={[
+                        [
+                          "action",
+                          "Статус",
+                          [
+                            ...(
+                              {
+                                Сохранено: ["Связались"],
+                                Связались: ["Просмотр запланирован"],
+                                "Просмотр запланирован": ["Посмотрели"],
+                                Посмотрели: ["Съехались"],
+                              } as Data
+                            )[s.tracking],
+                            "Отказ",
+                          ],
+                        ],
+                      ]}
+                    />
+                  )}
+                  {!group && (
+                    <>
+                      <details>
+                        <summary>Изменить ссылку</summary>
+                        <Form
+                          path="bookmarks"
+                          extra={{ id: s.id }}
+                          value={s}
+                          fields={linkFields}
+                          title="Сохранить"
+                        />
+                      </details>
+                      {team.data?.id && (
+                        <Act
+                          path="saved/add"
+                          data={{ id: s.id, external: true, group: true }}
+                          confirmText="Скопировать ссылку с заметкой в группу?"
+                        >
+                          Поделиться с группой
+                        </Act>
+                      )}
+                    </>
+                  )}
+                </>
+              )}
+              {group &&
+                s.listing?.live &&
+                s.listing.occupants > 1 &&
+                s.listing.costs[s.listing.occupants - 1] &&
+                !s.listing.costs[s.listing.occupants - 1].monthlyUnknown && (
+                  <Allocation id={s.id} me={me} />
+                )}
+              {group && (
+                <>
+                  {s.listing?.live && s.revision !== s.listing.revision && (
+                    <strong>Условия изменились. Проверьте голоса.</strong>
+                  )}
+                  <details>
+                    <summary>Обсуждение</summary>
+                    <Form
+                      path="discussion"
+                      fields={[["body", "Комментарий", "textarea"]]}
+                      extra={{ id: s.id }}
+                      title="Добавить комментарий"
+                    />
+                    <List
+                      poll
+                      path={"discussion?id=" + s.id}
+                      render={(x) => (
+                        <p>
+                          {x.name} · {new Date(x.created).toLocaleString("ru")}
+                          <br />
+                          {x.body}
+                        </p>
+                      )}
+                    />
+                  </details>
+                  <details>
+                    <summary>История решений</summary>
+                    <List
+                      path={"decisions?id=" + s.id}
+                      render={(x) => (
+                        <p>
+                          {new Date(x.created).toLocaleString("ru")} ·{" "}
+                          {x.choice
+                            ? x.choice + " " + x.note
+                            : "Доли " +
+                              Object.values(x.shares)
+                                .map((v) => rub(Number(v)))
+                                .join(" / ") +
+                              " · подтверждений " +
+                              x.approvals}
+                        </p>
+                      )}
+                    />
+                  </details>
+                  {s.votes.map((v: Data) => (
+                    <p key={v.uid}>
+                      {v.name} · {v.choice} {v.note}{" "}
+                      {s.lid && v.revision !== s.listing.revision && "· ранее"}
+                    </p>
+                  ))}
                   <Form
-                    path="tracking"
-                    title="Обновить вручную"
-                    extra={{ id: s.id }}
+                    path="vote"
+                    extra={{ id: s.id, revision: s.listing?.revision }}
                     fields={[
                       [
-                        "action",
-                        "Статус",
-                        [
-                          ...(
-                            {
-                              Сохранено: ["Связались"],
-                              Связались: ["Просмотр запланирован"],
-                              "Просмотр запланирован": ["Посмотрели"],
-                              Посмотрели: ["Съехались"],
-                            } as Data
-                          )[s.tracking],
-                          "Отказ",
-                        ],
+                        "choice",
+                        "Голос",
+                        ["За", "Против", "Обсудить", "Снять"],
                       ],
+                      ["note", "Заметка", "text", true],
                     ]}
+                    title="Голосовать"
                   />
-                )}
-                {!group && (
-                  <>
-                    <details>
-                      <summary>Изменить ссылку</summary>
-                      <Form
-                        path="bookmarks"
-                        extra={{ id: s.id }}
-                        value={s}
-                        fields={linkFields}
-                        title="Сохранить"
-                      />
-                    </details>
-                    {team.data?.id && (
-                      <Act
-                        path="saved/add"
-                        data={{ id: s.id, external: true, group: true }}
-                        confirmText="Скопировать ссылку с заметкой в группу?"
-                      >
-                        Поделиться с группой
-                      </Act>
-                    )}
-                  </>
-                )}
-              </>
-            )}
-            {group &&
-              s.listing?.live &&
-              s.listing.occupants > 1 &&
-              s.listing.costs[s.listing.occupants - 1] &&
-              !s.listing.costs[s.listing.occupants - 1].monthlyUnknown && (
-                <Allocation id={s.id} me={me} />
+                </>
               )}
-            {group && (
-              <>
-                {s.listing?.live && s.revision !== s.listing.revision && (
-                  <strong>Условия изменились. Проверьте голоса.</strong>
-                )}
-                <details>
-                  <summary>Обсуждение</summary>
-                  <Form
-                    path="discussion"
-                    fields={[["body", "Комментарий", "textarea"]]}
-                    extra={{ id: s.id }}
-                    title="Добавить комментарий"
-                  />
-                  <List
-                    poll
-                    path={"discussion?id=" + s.id}
-                    render={(x) => (
-                      <p>
-                        {x.name} · {new Date(x.created).toLocaleString("ru")}
-                        <br />
-                        {x.body}
-                      </p>
-                    )}
-                  />
-                </details>
-                <details>
-                  <summary>История решений</summary>
-                  <List
-                    path={"decisions?id=" + s.id}
-                    render={(x) => (
-                      <p>
-                        {new Date(x.created).toLocaleString("ru")} ·{" "}
-                        {x.choice
-                          ? x.choice + " " + x.note
-                          : "Доли " +
-                            Object.values(x.shares)
-                              .map((v) => rub(Number(v)))
-                              .join(" / ") +
-                            " · подтверждений " +
-                            x.approvals}
-                      </p>
-                    )}
-                  />
-                </details>
-                {s.votes.map((v: Data) => (
-                  <p key={v.uid}>
-                    {v.name} · {v.choice} {v.note}{" "}
-                    {s.lid && v.revision !== s.listing.revision && "· ранее"}
-                  </p>
-                ))}
-                <Form
-                  path="vote"
-                  extra={{ id: s.id, revision: s.listing?.revision }}
-                  fields={[
-                    ["choice", "Голос", ["За", "Против", "Обсудить", "Снять"]],
-                    ["note", "Заметка", "text", true],
-                  ]}
-                  title="Голосовать"
-                />
-              </>
-            )}
-            {(!group || leader || s.uid === me.id) && (
-              <Act
-                path="saved/remove"
-                data={{ id: s.id }}
-                confirmText="Удалить из списка?"
-              >
-                Удалить
-              </Act>
-            )}
-          </>
-        )}
+              {(!group || leader || s.uid === me.id) && (
+                <Act
+                  path="saved/remove"
+                  data={{ id: s.id }}
+                  confirmText="Удалить из списка?"
+                >
+                  Удалить
+                </Act>
+              )}
+            </>
+          )
+        }
       />
     </>
   );
