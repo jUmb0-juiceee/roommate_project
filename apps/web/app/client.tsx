@@ -8,6 +8,7 @@ import type { Me } from "../../../packages/contracts";
 import { People } from "./people";
 import { Housing } from "./housing";
 import { Groups } from "./groups";
+import { Incoming } from "./joining";
 import { Journey } from "./journey";
 import { Admin } from "./admin";
 function Shell({ children }: { children: React.ReactNode }) {
@@ -136,7 +137,10 @@ function Shell({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
       </header>
-      <main className="stack">{content()}</main>
+      <main className="stack">
+        <Incoming me={me} path={path} />
+        {content()}
+      </main>
       <footer>
         <a href="/rules">Правила, безопасность и данные · 18+</a>
       </footer>

@@ -28,6 +28,7 @@ import "./shares";
 import "./social";
 import "./workspace";
 import "./ledger";
+import "./joining";
 import { activity } from "./activity";
 const origin = process.env.ORIGIN;
 if (

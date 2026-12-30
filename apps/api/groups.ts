@@ -158,7 +158,7 @@ route("GET groups", empty, async (_, u) => {
     };
   const people = await roster(t.id);
   const pending = await query(
-    sql`select i.uid id,a.name,i.expires,i.ready,a.profile from invite i join account a on i.uid=a.id where i.gid=${t.id} and i.expires>now() and a.status='active' and a.state='Активна' and not exists(select from barriers where src=i.uid and dst=any(${people.map((m) => m.id)}::text[])) order by i.expires desc limit 20`,
+    sql`select i.uid id,a.name,i.expires,i.ready,i.via,i.approved,a.profile from invite i join account a on i.uid=a.id where i.gid=${t.id} and i.expires>now() and a.status='active' and a.state='Активна' and not exists(select from barriers where src=i.uid and dst=any(${people.map((m) => m.id)}::text[])) order by i.expires desc limit 20`,
   );
   return {
     ...t,
@@ -173,10 +173,16 @@ route("GET groups", empty, async (_, u) => {
     })),
   };
 });
-async function verifyInvite(gid: string, leader: string, uid: string) {
-  await one(
-    sql`select id from chat where a=least(${leader},${uid}) and b=greatest(${leader},${uid}) and not closed`,
-  );
+export async function verifyInvite(
+  gid: string,
+  leader: string,
+  uid: string,
+  via = "chat",
+) {
+  if (via === "chat")
+    await one(
+      sql`select id from chat where a=least(${leader},${uid}) and b=greatest(${leader},${uid}) and not closed`,
+    );
   const rows = await roster(gid);
   check(
     rows.length < 3 && !(await first(sql`select from member where uid=${uid}`)),
@@ -214,7 +220,7 @@ route("POST groups/invite", byId, async ({ id }, u) => {
     .map((m) => m.id)
     .filter((x) => x !== u.id);
   const invitation = await first(
-    sql`insert into invite(gid,uid,expires,ready) values(${t.id},${id},now()+interval '7 days',${!others.length}) on conflict(gid,uid) do update set expires=excluded.expires,ready=excluded.ready where invite.expires<=now() returning gid`,
+    sql`insert into invite(gid,uid,expires,ready) values(${t.id},${id},now()+interval '7 days',${!others.length}) on conflict(gid,uid) do update set expires=excluded.expires,ready=excluded.ready,via='chat',approved='{}',link_id=null where invite.expires<=now() returning gid`,
   );
   if (invitation)
     await notify(
@@ -227,12 +233,12 @@ route(
   "POST groups/respond",
   z.strictObject({ id, accept: z.boolean() }),
   async (d, u) => {
-    const { leader } = await one(
-      sql`select t.leader from team t join invite i on t.id=i.gid where t.id=${d.id} and i.uid=${u.id} and i.ready and i.expires>now() for update`,
+    const { leader, via } = await one(
+      sql`select t.leader,i.via from team t join invite i on t.id=i.gid where t.id=${d.id} and i.uid=${u.id} and i.ready and i.expires>now() for update`,
     );
     await query(sql`delete from invite where gid=${d.id} and uid=${u.id}`);
     if (!d.accept) return;
-    await verifyInvite(d.id, leader, u.id);
+    await verifyInvite(d.id, leader, u.id, via);
     await query(sql`insert into member(uid,gid) values(${u.id},${d.id})`);
     await query(sql`delete from invite where uid=${u.id}`);
     await readers(d.id, [u.id]);
@@ -349,11 +355,22 @@ route(
       );
       return;
     }
-    check(g.leader !== u.id, "Нужно решение второго участника");
-    await verifyInvite(g.id, g.leader, d.id);
-    await one(
-      sql`update invite set ready=true where gid=${g.id} and uid=${d.id} and not ready and expires>now() returning gid`,
+    const i = await one(
+      sql`select via,approved from invite where gid=${g.id} and uid=${d.id} and not ready and expires>now() for update`,
     );
+    check(
+      i.via === "link" || g.leader !== u.id,
+      "Нужно решение второго участника",
+    );
+    await verifyInvite(g.id, g.leader, d.id, i.via);
+    const approved = Array.from(new Set([...i.approved, u.id]));
+    const ready =
+      i.via !== "link" ||
+      (await roster(g.id)).every((m) => approved.includes(m.id));
+    await query(
+      sql`update invite set approved=${approved}::text[],ready=${ready} where gid=${g.id} and uid=${d.id}`,
+    );
+    if (!ready) return;
     await notify([d.id], "Приглашение в группу", "/group");
   },
 );
@@ -365,6 +382,9 @@ route(
     check(
       !d.date || d.date >= new Date().toISOString().slice(0, 10),
       "Дата в прошлом",
+    );
+    await query(
+      sql`delete from vacancy v using tenure t where t.id=v.period and t.ended is null and v.leaver=${u.id} and t.gid=${g.id}`,
     );
     await query(
       sql`update member set leaves_on=${d.date || null}::date where uid=${u.id}`,

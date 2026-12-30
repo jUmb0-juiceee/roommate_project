@@ -1,4 +1,5 @@
 import { Form, List, Act, Data, useData } from "./ui";
+import { LinkInvite, Replacement, Vacancies } from "./joining";
 import { Watches } from "./tracker";
 import { Periods } from "./ledger";
 import { Workspace } from "./workspace";
@@ -30,6 +31,7 @@ export function Groups({ me }: Data) {
     return (
       <>
         <h1>Моя группа</h1>
+        {me.state === "Активна" && <Vacancies />}
         <Periods g={g} me={me} />
         {g.invites.map((i: Data) => (
           <article key={i.gid}>
@@ -162,6 +164,8 @@ export function Groups({ me }: Data) {
           </div>
         </article>
       </div>
+      {leader && <LinkInvite key={g.epoch} g={g} />}
+      <Replacement g={g} me={me} />
       {g.pending?.map((i: Data) => (
         <article key={i.id}>
           <h3>Кандидат · {i.name}</h3>
@@ -171,15 +175,14 @@ export function Groups({ me }: Data) {
               .join(" / ")}
           </p>
           <p>
-            {i.ready
-              ? "Приглашение отправлено"
-              : "Ожидает согласия второго участника"}
+            {i.ready ? "Приглашение отправлено" : "Ожидает согласия группы"}
           </p>
-          {!leader && !i.ready && (
-            <Act path="groups/review" data={{ id: i.id, approve: true }}>
-              Согласовать приглашение
-            </Act>
-          )}
+          {(i.via === "link" ? !i.approved.includes(me.id) : !leader) &&
+            !i.ready && (
+              <Act path="groups/review" data={{ id: i.id, approve: true }}>
+                Согласовать приглашение
+              </Act>
+            )}
           <Act path="groups/review" data={{ id: i.id, approve: false }}>
             Отозвать кандидатуру
           </Act>

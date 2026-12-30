@@ -140,3 +140,28 @@ test("former member records reimbursement on mobile and recipient confirms in ar
     .click();
   await expect(b.getByText(/Сергей · расчёт закрыт/)).toBeVisible();
 });
+
+test("join by fragment with both confirmations", async ({
+  page: a,
+  browser,
+}) => {
+  const b = await browser.newPage({ viewport: { width: 375, height: 844 } });
+  await user(a, "Кира");
+  await user(b, "Макс");
+  await ok(a.request, "groups");
+  await a.goto("/group");
+  await a.getByText("Одноразовое приглашение").click();
+  await a.getByRole("button", { name: "Создать ссылку" }).click();
+  const url = await a.getByLabel("Ссылка для знакомого").inputValue();
+  await b.goto(url);
+  await b.getByRole("button", { name: "Запросить вступление" }).click();
+  await expect(b.getByText(/Запрос отправлен/)).toBeVisible();
+  await a.reload();
+  await a.getByRole("button", { name: "Согласовать приглашение" }).click();
+  await b
+    .getByRole("button", { name: "Вступить", exact: true })
+    .click({ timeout: 15000 });
+  await expect(
+    b.getByRole("heading", { name: "Группа · активна" }),
+  ).toBeVisible();
+});

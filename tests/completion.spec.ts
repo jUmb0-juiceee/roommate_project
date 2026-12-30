@@ -120,3 +120,69 @@ test("same owner cannot confirm overlapping appointments on different listings c
       .sort(),
   ).toEqual([200, 409]);
 });
+
+test("one-use link, revocation, departure, replacement and re-entry isolate periods", async ({
+  page: a,
+  browser,
+}) => {
+  const b = await browser.newPage(),
+    c = await browser.newPage();
+  const x = await user(a, "Кира"),
+    y = await user(b, "Ася"),
+    z = await user(c, "Лена");
+  const group = async () => (await a.request.get("/api/v1/groups")).json();
+  await ok(a.request, "groups");
+  const { id, epoch } = await group();
+  const create = () => ok(a.request, "join/link", { epoch });
+  const revoked = await create();
+  const link = async () => (await a.request.get("/api/v1/join/link")).json();
+  await ok(a.request, "join/revoke", { id: (await link()).id });
+  expect((await post(b.request, "join/claim", revoked)).status()).toBe(404);
+  const issued = await create();
+  const race = await Promise.all(
+    [b, c].map((p) => post(p.request, "join/claim", issued)),
+  );
+  expect(race.filter((r) => r.ok())).toHaveLength(1);
+  const [winner, other, uid, candidate] = race[0].ok()
+    ? ([b, c, y, z] as const)
+    : ([c, b, z, y] as const);
+  const enter = { id, accept: true };
+  expect((await post(winner.request, "groups/respond", enter)).ok()).toBe(
+    false,
+  );
+  await ok(a.request, "groups/review", { id: uid, approve: true });
+  await ok(winner.request, "groups/respond", enter);
+  await ok(a.request, "groups/recruit", { open: true });
+  await ok(winner.request, "groups/recruit", { open: true });
+  const third = await ok(a.request, "join/link", {
+    epoch: (await group()).epoch,
+  });
+  await ok(winner.request, "groups/recruit", { open: false });
+  expect((await post(other.request, "join/claim", third)).status()).toBe(404);
+  await ok(winner.request, "groups/departure", { date: "2099-12-01" });
+  const v = await ok(winner.request, "vacancies", {
+    kind: "Место",
+    budget: 39000,
+  });
+  const act = (action: string) => ({ id: v.id, action });
+  await ok(a.request, "vacancies/action", act("Согласен"));
+  await ok(other.request, "vacancies/action", act("Откликнуться"));
+  const invite = { ...act("Пригласить"), candidate };
+  expect((await post(a.request, "vacancies/action", invite)).ok()).toBe(false);
+  await ok(winner.request, "groups/leave");
+  const alone = (await (await a.request.get("/api/v1/periods")).json())[0];
+  await ok(a.request, "vacancies/action", invite);
+  await ok(other.request, "groups/respond", enter);
+  expect((await group()).members).toHaveLength(2);
+  await ok(other.request, "groups/leave");
+  const returning = await ok(a.request, "join/link", {
+    epoch: (await group()).epoch,
+  });
+  await ok(winner.request, "join/claim", returning);
+  await ok(a.request, "groups/review", { id: uid, approve: true });
+  await ok(winner.request, "groups/respond", enter);
+  expect(
+    (await winner.request.get("/api/v1/ledger?period=" + alone.id)).status(),
+  ).toBe(404);
+  expect((await group()).leader).toBe(x);
+});
