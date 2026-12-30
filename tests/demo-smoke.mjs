@@ -54,6 +54,25 @@ try {
         path: "docs/screens/v03-" + login + ".png",
         fullPage: true,
       });
+    if (login === "pair") {
+      const summary = page
+        .getByText("Предложить свои доли", { exact: true })
+        .first();
+      await summary.click();
+      const form = summary.locator("..");
+      await form.getByLabel("Делить расходы по процентам").check();
+      const rent = form
+        .getByRole("group", { name: /Аренда/ })
+        .first()
+        .getByRole("spinbutton");
+      const submit = form.getByRole("button", {
+        name: "Предложить рассчитанные суммы",
+      });
+      await rent.nth(0).fill("60");
+      await expect(submit).toBeDisabled();
+      await rent.nth(1).fill("40");
+      await expect(submit).toBeEnabled();
+    }
     expect(errors).toEqual([]);
     const response = await page.request.post("/api/v1/auth/logout", {
       headers: { origin: url, "x-roommate": "1" },
