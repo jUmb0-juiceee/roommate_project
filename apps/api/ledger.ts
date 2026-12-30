@@ -7,7 +7,7 @@ import { periodBalance } from "./workspace";
 import { membership, roster } from "./groups";
 route("GET periods", z.strictObject({ page }), async (d, u) =>
   query(
-    sql`select id,started,ended,epoch,gid,(select json_agg(json_build_object('id',id,'name',name) order by id) from account where id=any(t.people)) members from tenure t where people @> array[${u.id}]::text[] order by started desc,epoch desc limit 20 offset ${20 * d.page}`,
+    sql`select id,started,ended,epoch,gid,(select json_agg(json_build_object('id',id,'name',name,'unavailable',status<>'active') order by id) from account where id=any(t.people)) members from tenure t where people @> array[${u.id}]::text[] order by started desc,epoch desc limit 20 offset ${20 * d.page}`,
   ),
 );
 async function scope(period: string, uid: string) {
@@ -22,6 +22,9 @@ route("GET ledger", z.strictObject({ period: id, page }), async (d, u) => {
   const t = await scope(d.period, u.id);
   return {
     ...(await totals(t)),
+    changes: await query(
+      sql`select w.title,w.state,w.amount::int,l.created from work_item w join lateral(select created from work_log where item=w.id and body=w.state order by id desc limit 1) l on true where w.gid=${t.gid} and w.epoch=${t.epoch}::int and w.kind='Расходы' and w.state in ('Отменено','Спорный') order by l.created desc limit 10`,
+    ),
     payments: await query(
       sql`select id,sender,recipient,amount,state,created,resolved from repayment where period=${d.period} order by created desc,id limit 20 offset ${20 * d.page}`,
     ),
@@ -49,6 +52,13 @@ route(
       );
       return { id: old.id };
     }
+    check(
+      t.people.includes(d.recipient) &&
+        (await first(
+          sql`select id from account where status='active' and id=${d.recipient}`,
+        )),
+      "Получатель недоступен. Долг остаётся в истории",
+    );
     const max =
       (await totals(t)).transfers.find(
         (x) => x.from === u.id && x.to === d.recipient,

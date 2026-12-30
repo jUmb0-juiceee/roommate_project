@@ -118,6 +118,22 @@ function Period({ t, g, me }: Data) {
             Записывайте только фактические переводы. Баланс изменится после
             подтверждения получателем. ROOMMATE не переводит деньги.
           </p>
+          {l.changes.length > 0 && (
+            <details>
+              <summary>Почему изменился баланс</summary>
+              <p>
+                Спорные и отменённые расходы исключены. Подтверждённые переводы
+                сохраняются. Если вы получили больше своей доли, верните разницу
+                по указанному направлению и запишите возмещение.
+              </p>
+              {l.changes.map((r: Data, i: number) => (
+                <p key={i}>
+                  {new Date(r.created).toLocaleString("ru")} · {r.title} ·{" "}
+                  {r.state} · {money(r.amount)}
+                </p>
+              ))}
+            </details>
+          )}
           {l.summary.map((x: Data) => (
             <p key={x.uid}>
               {name(x.uid)} ·{" "}
@@ -127,12 +143,25 @@ function Period({ t, g, me }: Data) {
                   ? "к получению"
                   : "расчёт закрыт"}{" "}
               {money(Math.abs(x.net))}
+              <br />
+              <small>
+                Оплатил {money(x.paid)} · доля {money(x.share)} · переводы за
+                вычетом полученных {money(x.settled)}
+              </small>
+              {x.settled * x.net > 0 &&
+                Math.abs(x.settled) > Math.abs(x.paid - x.share) && (
+                  <strong> Проверьте обратный долг после пересчёта</strong>
+                )}
             </p>
           ))}
           {l.transfers.map((x: Data) => (
             <div key={x.from + x.to}>
               {name(x.from)} → {name(x.to)} · {money(x.amount)}
-              {enabled && me.id === x.from && <Pay t={t} x={x} name={name} />}
+              {t.members.some((m: Data) => m.id === x.to && m.unavailable) ? (
+                <p>Получатель недоступен. Долг не списан.</p>
+              ) : (
+                enabled && me.id === x.from && <Pay t={t} x={x} name={name} />
+              )}
             </div>
           ))}
           <h3>Возмещения</h3>

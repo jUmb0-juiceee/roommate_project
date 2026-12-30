@@ -233,6 +233,28 @@ route(
     await query(
       sql`update work_item set state=${d.action},version=version+1 where id=${r.id}`,
     );
+    if (expense && d.action !== "Открыто") {
+      const { transfers } = await periodBalance(g.id, g.epoch, members);
+      const pending = await query(
+        sql`select p.* from repayment p join tenure t on t.id=p.period where t.gid=${g.id} and t.epoch=${g.epoch}::int and p.state='Ожидает' order by p.created,p.id for update of p`,
+      );
+      for (const p of pending) {
+        const left = transfers.find(
+          (x) => x.from === p.sender && x.to === p.recipient,
+        );
+        if (left && left.amount >= p.amount) left.amount -= p.amount;
+        else {
+          await query(
+            sql`update repayment set state='Отменено',resolved=now() where id=${p.id}`,
+          );
+          await notify(
+            [p.sender, p.recipient],
+            "Ожидающее возмещение отменено после пересчёта долга",
+            "/group",
+          );
+        }
+      }
+    }
     await log(r.id, u.id, d.action, members);
   },
 );
