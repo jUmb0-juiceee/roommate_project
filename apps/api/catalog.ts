@@ -164,7 +164,7 @@ for (const scope of ["listings", "my/listings", "admin/listings"])
  ${f.district ? sql`and district=${f.district}` : sql``}${f.rooms ? sql`and details->>'rooms'=${String(f.rooms)}` : sql``}
  ${f.date ? sql`and available<=${f.date}::date` : sql``}${f.q ? sql`and title ilike ${"%" + f.q + "%"}` : sql``}
  ${f.pet ? sql`and details->>'pet'=${f.pet}` : sql``}${f.smoke ? sql`and details->>'smoke'=${f.smoke}` : sql``}${f.sharing ? sql`and details->>'sharing'=${f.sharing}` : sql``}
- ${s ? sql`and city=${s.city} and available<=${s.end}::date and (details->>'months')::int<=${s.max} and details->>'sharing'<>'Нет' ${group.some((p) => p.profile.pet === "Да") ? sql`and details->>'pet'='Да'` : sql``} ${group.some((p) => p.profile.smoke === "Да") ? sql`and details->>'smoke'='Да'` : sql``} ${s.districts.length ? sql`and district=any(${s.districts}::text[])` : sql``}` : sql``}
+ ${s ? sql`and city=${s.city} and available<=${s.end}::date and (details->>'months')::int<=${s.max} and details->>'sharing'<>'Нет' ${group.some((p) => p.profile.pet === "Да") ? sql`and details->>'pet'='Да'` : sql``} ${group.some((p) => p.profile.smoke === "Да") ? sql`and details->>'smoke'='Да'` : sql``} ${group.filter((p) => p.profile.districtRule === "Строго" && p.profile.districts?.length).reduce((q, p) => sql`${q} and district=any(${p.profile.districts}::text[])`, sql``)}` : sql``}
  order by ${f.sort === "Дешевле" ? sql`rent asc` : f.sort === "Дороже" ? sql`rent desc` : sql`updated desc`},id limit 20 offset ${f.page * 20}`);
       return rows.map((l) =>
         card(
@@ -464,7 +464,7 @@ route("GET discussion", z.strictObject({ id, page }), async (d, u) => {
   const s = await saved(d.id, u.id);
   check(s.gid);
   return query(
-    sql`select c.id,a.name,c.body,c.created from discussion c join account a on a.id=c.uid join member m on m.uid=${u.id} and m.gid=${s.gid} where c.sid=${d.id} order by c.id desc limit 20 offset ${20 * d.page}`,
+    sql`select c.id,a.name,c.body,c.created from discussion c join account a on a.id=c.uid join member m on m.uid=${u.id} and m.gid=${s.gid} where c.created>m.joined and c.sid=${d.id} order by c.id desc limit 20 offset ${20 * d.page}`,
   );
 });
 route(
@@ -473,7 +473,7 @@ route(
   async (d, u) => {
     const t = await membership(u.id);
     return query(
-      sql`select d.id,d.kind,d.created,d.snapshot->>'body' body,d.snapshot->>'choice' choice,d.snapshot->>'note' note,d.snapshot->>'version' version,jsonb_array_length(coalesce(d.snapshot->'approvals','[]')) approvals,d.snapshot->'shares' shares,d.snapshot->'extras' extras from decision d join member m on m.gid=d.gid and m.uid=${u.id} where d.gid=${t.id} and ${d.id ? sql`d.sid=${d.id}` : sql`d.kind='agreement'`} order by d.id desc limit 20 offset ${20 * d.page}`,
+      sql`select d.id,d.kind,d.created,d.snapshot->>'body' body,d.snapshot->>'choice' choice,d.snapshot->>'note' note,d.snapshot->>'version' version,jsonb_array_length(coalesce(d.snapshot->'approvals','[]')) approvals,d.snapshot->'shares' shares,d.snapshot->'extras' extras from decision d join member m on m.gid=d.gid and m.uid=${u.id} where d.created>m.joined and d.gid=${t.id} and ${d.id ? sql`d.sid=${d.id}` : sql`d.kind='agreement'`} order by d.id desc limit 20 offset ${20 * d.page}`,
     );
   },
 );

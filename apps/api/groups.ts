@@ -22,7 +22,7 @@ export async function stopRequests(
 }
 export async function roster(gid: string) {
   return query(
-    sql`select a.id,a.name,a.profile,m.joined from member m join account a on m.uid=a.id where gid=${gid} order by joined,a.id`,
+    sql`select a.id,a.name,a.profile || jsonb_build_object('groupLimits',case when t.limits is not null and not exists(select from member x where x.gid=t.id and not(x.uid=any(t.agreed))) then t.limits end) profile,m.joined from member m join team t on t.id=m.gid join account a on m.uid=a.id where m.gid=${gid} order by joined,a.id`,
   );
 }
 export async function membership(uid: string) {
@@ -76,10 +76,10 @@ async function changed(gid: string) {
     sql`delete from allocation where sid in(select id from saved where gid=${gid})`,
   );
   await query(
-    sql`update agreement set version=version+1,approvals='{}' where gid=${gid}`,
+    sql`update agreement set body='',version=version+1,approvals='{}' where gid=${gid}`,
   );
   await query(
-    sql`update team set limits=null,agreed='{}',recruiting='{}',revision=revision+1 where id=${gid}`,
+    sql`update team set epoch=epoch+1,limits=null,agreed='{}',recruiting='{}',revision=revision+1 where id=${gid}`,
   );
   await stopRequests(
     sql`r.gid=${gid}`,
@@ -90,6 +90,9 @@ async function changed(gid: string) {
     rows.map((x) => x.id),
     "Состав группы изменился",
     "/group",
+  );
+  await query(
+    sql`delete from vote where sid in(select id from saved where gid=${gid})`,
   );
   if (rows.length === 3 || !rows.length)
     await query(sql`delete from invite where gid=${gid}`);
@@ -164,10 +167,24 @@ async function verifyInvite(gid: string, leader: string, uid: string) {
     rows.length < 3 && !(await first(sql`select from member where uid=${uid}`)),
     "Нет свободного места или участник уже в группе",
   );
-  for (const m of rows) await allowed(uid, m.id);
+  if (rows.length === 2) {
+    const team = await one(
+      sql`select leader,recruiting from team where id=${gid} for update`,
+    );
+    check(
+      team.leader === leader &&
+        rows.every((m) => team.recruiting.includes(m.id)),
+      "Оба участника должны разрешить поиск третьего",
+    );
+  }
+  for (const m of rows) {
+    await allowed(uid, m.id);
+    await active(m.id);
+  }
   const profile = await active(uid);
   check(
-    !summary([...rows, { id: uid, profile }]).conflict,
+    !summary([...rows, { id: uid, profile }]).conflict &&
+      (rows.length < 2 || fitsThird(rows, profile)),
     "Есть несовместимые обязательные условия",
   );
 }
@@ -208,7 +225,9 @@ route("POST groups/archive", empty, async (_, u) => {
 route("POST groups/transfer", byId, async ({ id }, u) => {
   const g = await membership(u.id);
   check(g.leader === u.id && (await membership(id)).id === g.id);
-  await query(sql`update team set leader=${id} where id=${g.id}`);
+  await query(
+    sql`update team set recruiting='{}',leader=${id} where id=${g.id}`,
+  );
   await query(sql`delete from invite where gid=${g.id}`);
   await notify(
     (await roster(g.id)).map((m) => m.id),
@@ -228,12 +247,8 @@ route(
       "Участники должны разрешить проживание втроём",
     );
     await query(
-      sql`update team set recruiting=array_remove(recruiting,${u.id}) where id=${t.id}`,
+      sql`update team set recruiting=case when ${d.open} then array_append(array_remove(recruiting,${u.id}),${u.id}) else array_remove(recruiting,${u.id}) end where id=${t.id}`,
     );
-    if (d.open)
-      await query(
-        sql`update team set recruiting=array_append(recruiting,${u.id}) where id=${t.id}`,
-      );
   },
 );
 route(

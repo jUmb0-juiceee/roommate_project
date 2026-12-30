@@ -199,7 +199,7 @@ route(
   }),
   async (d, u) => {
     const r = await one(
-      sql`select r.*,l.owner,l.city,l.district,l.capacity,l.available::text,l.details conditions,l.revision currentrevision,(l.state='Опубликовано' and l.expires>now() and l.revision=r.revision) live from request r join listing l on l.id=r.lid where r.id=${d.id} and ${access(u.id)} for update`,
+      sql`select r.*,l.owner,l.rent,l.kind,l.city,l.district,l.capacity,l.available::text,l.details conditions,l.revision currentrevision,(l.state='Опубликовано' and l.expires>now() and l.revision=r.revision) live from request r join listing l on l.id=r.lid where r.id=${d.id} and ${access(u.id)} for update`,
     );
     const fingerprint = createHash("sha256")
       .update(JSON.stringify(d))

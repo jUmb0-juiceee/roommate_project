@@ -99,11 +99,20 @@ test("group discovery requires unanimous consent and checks third member", async
   ).json();
   expect(incoming[0]).toMatchObject({ id: x, third: true });
   await ok(c.request, "interests", { id: x, action: "like" });
+  await ok(a.request, "messages/send", { id: group.id, body: "До вступления" });
   await ok(a.request, "groups/invite", { id: z });
   await ok(c.request, "groups/respond", { id: group.id, accept: true });
   const t = await (await c.request.get("/api/v1/groups")).json();
   expect(t.members.length).toBe(3);
   expect(t.recruiting).toEqual([]);
+  expect(
+    (await (await c.request.get("/api/v1/messages?id=" + group.id)).json())
+      .rows,
+  ).toEqual([]);
+  expect(
+    (await (await a.request.get("/api/v1/messages?id=" + group.id)).json())
+      .rows,
+  ).toHaveLength(1);
 });
 test("person search alerts respect pause and deduplicate reactivation", async ({
   browser,

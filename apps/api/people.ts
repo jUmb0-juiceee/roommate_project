@@ -133,7 +133,7 @@ route("GET people", filters, async (f, u) => {
 export async function readers(cid: string, ids: string[]) {
   for (const uid of ids)
     await query(
-      sql`insert into reader(cid,uid) values(${cid},${uid}) on conflict do nothing`,
+      sql`insert into reader(cid,uid,floor_id) values(${cid},${uid},coalesce((select max(id) from message where cid=${cid}),0)) on conflict do nothing`,
     );
 }
 route(
@@ -232,7 +232,7 @@ route("POST block", byId, async ({ id }, u) => {
 const permitted = (uid: string) =>
   sql`not exists(select from reader other join barriers b on b.dst=other.uid and b.src=${uid} where other.cid=c.id)`;
 const chats = (uid: string) =>
-  sql`select c.id,kind,closed,a,b,r.pos,r.archived,r.muted,(select name from account where id=case when a=${uid} then b else a end) name from chat c join reader r on c.id=r.cid where r.uid=${uid} and ${permitted(uid)}`;
+  sql`select c.id,kind,closed,a,b,r.pos,r.floor_id,r.archived,r.muted,(select name from account where id=case when a=${uid} then b else a end) name from chat c join reader r on c.id=r.cid where r.uid=${uid} and ${permitted(uid)}`;
 export async function chat(uid: string, cid: string) {
   return one(sql`${chats(uid)} and c.id=${cid}`);
 }
@@ -250,7 +250,7 @@ route(
   }),
   async (f, u) =>
     query(
-      sql`select t.*,m.body,(select count(*)::int from message where cid=t.id and not removed and id>pos and uid<>${u.id}) unread from (${chats(u.id)}) t left join lateral(select body,created from message where cid=t.id order by id desc limit 1)m on true where t.archived=${!!f.archive} ${f.q ? sql`and exists(select from message where cid=t.id and not removed and body ilike ${"%" + f.q + "%"})` : sql``} order by m.created desc nulls last,t.id limit 20 offset ${f.page * 20}`,
+      sql`select t.*,m.body,(select count(*)::int from message where cid=t.id and id>t.floor_id and not removed and id>pos and uid<>${u.id}) unread from (${chats(u.id)}) t left join lateral(select body,created from message where cid=t.id and id>t.floor_id order by id desc limit 1)m on true where t.archived=${!!f.archive} ${f.q ? sql`and exists(select from message where cid=t.id and id>t.floor_id and not removed and body ilike ${"%" + f.q + "%"})` : sql``} order by m.created desc nulls last,t.id limit 20 offset ${f.page * 20}`,
     ),
 );
 const cursor = z.coerce.number().int().nonnegative();
@@ -260,7 +260,7 @@ route(
   async (f, u) => {
     const c = await chat(u.id, f.id);
     const rows = await query(
-      sql`select m.id,m.body,m.attachment,m.uid,a.name,m.created,m.edited,m.removed,(select left(parent.body,160) from message parent where parent.id=m.reply and parent.cid=m.cid) quote from message m join account a on m.uid=a.id where cid=${f.id} and m.id>${f.after || 0} and m.id<${f.before || 2147483647} order by m.id ${f.after ? sql`asc` : sql`desc`} limit 40`,
+      sql`select m.id,m.body,m.attachment,m.uid,a.name,m.created,m.edited,m.removed,(select left(parent.body,160) from message parent where parent.id=m.reply and parent.cid=m.cid and parent.id>${c.floor_id}) quote from message m join account a on m.uid=a.id where cid=${f.id} and m.id>${Math.max(f.after || 0, c.floor_id)} and m.id<${f.before || 2147483647} order by m.id ${f.after ? sql`asc` : sql`desc`} limit 40`,
     );
     return { chat: c, rows: f.after ? rows : rows.reverse() };
   },
@@ -279,7 +279,7 @@ route(
     check(!c.closed);
     if (reply)
       await one(
-        sql`select id from message where cid=${id} and id=${reply} and not removed`,
+        sql`select id from message where cid=${id} and id=${reply} and id>${c.floor_id} and not removed`,
       );
     if (
       nonce &&
@@ -307,7 +307,7 @@ route(
   async ({ id, pos }, u) => {
     await chat(u.id, id);
     await query(
-      sql`update reader set pos=greatest(pos,${pos}::int) where cid=${id} and uid=${u.id} and exists(select from message where cid=${id} and id=${pos})`,
+      sql`update reader set pos=greatest(pos,${pos}::int) where cid=${id} and uid=${u.id} and exists(select from message where cid=${id} and id>reader.floor_id and id=${pos})`,
     );
   },
 );
@@ -349,7 +349,7 @@ route(
     const c = await chat(u.id, d.id);
     check(!c.closed || d.body === null);
     return one(
-      sql`update message set body=${d.body ?? "Сообщение удалено"},edited=now(),removed=${d.body === null},attachment=case when ${d.body === null} then null else attachment end where cid=${d.id} and id=${d.mid} and uid=${u.id} and not removed returning id`,
+      sql`update message set body=${d.body ?? "Сообщение удалено"},edited=now(),removed=${d.body === null},attachment=case when ${d.body === null} then null else attachment end where cid=${d.id} and id>${c.floor_id} and id=${d.mid} and uid=${u.id} and not removed returning id`,
     );
   },
 );
@@ -371,9 +371,9 @@ route(
   "GET messages/find",
   z.strictObject({ id, page, q: z.string().trim().min(1).max(80) }),
   async (d, u) => {
-    await chat(u.id, d.id);
+    const c = await chat(u.id, d.id);
     return query(
-      sql`select id,body,created from message where cid=${d.id} and not removed and body ilike ${"%" + d.q + "%"} order by id desc limit 20 offset ${20 * d.page}`,
+      sql`select id,body,created from message where cid=${d.id} and id>${c.floor_id} and not removed and body ilike ${"%" + d.q + "%"} order by id desc limit 20 offset ${20 * d.page}`,
     );
   },
 );

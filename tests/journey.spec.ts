@@ -27,6 +27,38 @@ test("C · shortlist, approvals, visit, result and manual link", async ({
   await ok(b.request, "groups/respond", { id: group.id, accept: true });
   const item = await ok(a.request, "saved/add", { id, group: true });
   const vote = { id: item.id, revision: 1, choice: "За", note: "Подходит" };
+  const g = await (await a.request.get("/api/v1/groups")).json();
+  const narrow = async (max: number) => {
+    const revision = (await (await a.request.get("/api/v1/groups")).json())
+      .revision;
+    await ok(a.request, "groups/limits", { revision, max, district: "" });
+    await ok(b.request, "groups/agree", {
+      revision: revision + 1,
+      approve: true,
+    });
+  };
+  expect(g.members).toHaveLength(2);
+  await narrow(50000);
+  for (const url of ["saved?group=1", "compare?group=1&ids=" + item.id]) {
+    const [row] = await (await a.request.get("/api/v1/" + url)).json();
+    expect((row.listing ?? row).costs[1].conflicts).toContain(
+      "Выше согласованного лимита группы",
+    );
+  }
+  expect(
+    (
+      await post(a.request, "applications", {
+        id,
+        revision: 1,
+        group: true,
+        date: "2030-01-02",
+        intro: "Двое",
+        body: "Просмотр",
+        slots: "Днём",
+      })
+    ).status(),
+  ).toBe(409);
+  await narrow(70000);
   const allocation = {
     id: item.id,
     version: 0,

@@ -37,6 +37,12 @@ export function cost(l: Row, n: number, profiles: Row[] = [], plan?: Row) {
   const conflicts = profiles.length > 1 ? housingConflicts(l, profiles) : [];
   const reasons = profiles.flatMap((p, i) => {
     const messages: string[] = [];
+    if (
+      p.districtRule === "Желательно" &&
+      p.districts?.length &&
+      !p.districts.includes(l.district)
+    )
+      messages.push(p.name + " · другой предпочтительный район");
     if (shares[i] > p.budget * 100)
       messages.push(p.name + " · превышен месячный бюджет");
     if (p.entry !== "" && p.entry != null && initial[i] > p.entry * 100)
@@ -85,6 +91,15 @@ export function cost(l: Row, n: number, profiles: Row[] = [], plan?: Row) {
 
 export function housingConflicts(l: Row, ps: Row[]) {
   const errors: string[] = [];
+  const limits = ps[0]?.groupLimits;
+  if (limits?.district && limits.district !== l.district)
+    errors.push("Вне согласованного района");
+  if (
+    limits &&
+    ps.length <= l.capacity &&
+    cost(l, ps.length).monthly > limits.max * 100
+  )
+    errors.push("Выше согласованного лимита группы");
   if (l.capacity < ps.length) errors.push("Недостаточно мест");
   if (l.details.sharing === "Нет") errors.push("Совместная аренда запрещена");
   if (

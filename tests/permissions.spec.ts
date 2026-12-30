@@ -37,6 +37,21 @@ test("isolated groups, concurrent invitations, capacity and revocation", async (
   expect(results.filter((x) => x.ok())).toHaveLength(1);
   const group = await (await c.request.get("/api/v1/groups")).json();
   const leader = group.id === g.id ? a : b;
+  const invite = () => post(leader.request, "groups/invite", { id: w });
+  expect((await invite()).status()).toBe(409);
+  await ok(leader.request, "groups/recruit", { open: true });
+  expect((await invite()).status()).toBe(409);
+  await ok(c.request, "groups/recruit", { open: true });
+  await Promise.all([
+    invite(),
+    ok(c.request, "groups/recruit", { open: false }),
+  ]);
+  expect(
+    (
+      await post(d.request, "groups/respond", { id: group.id, accept: true })
+    ).status(),
+  ).toBe(404);
+  await ok(c.request, "groups/recruit", { open: true });
   await ok(leader.request, "groups/invite", { id: w });
   await ok(d.request, "groups/respond", { id: group.id, accept: true });
   expect(

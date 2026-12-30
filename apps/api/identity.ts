@@ -71,7 +71,7 @@ route("POST auth/logout", empty, async (_, u, req, res) => {
 });
 const me = (u: Record<string, any>) =>
   one(
-    sql`select id,name,state,role,(select count(*)::int from notice where uid=a.id and not seen) unread,(select count(*)::int from reader r join message m on m.cid=r.cid and m.id>r.pos and m.uid<>r.uid where r.uid=a.id and not m.removed and not archived and not exists(select from reader other join barriers b on b.dst=other.uid and b.src=a.id where other.cid=r.cid)) messages from account a where id=${u.id}`,
+    sql`select id,name,state,role,(select count(*)::int from notice where uid=a.id and not seen) unread,(select count(*)::int from reader r join message m on m.cid=r.cid and m.id>greatest(r.pos,r.floor_id) and m.uid<>r.uid where r.uid=a.id and not m.removed and not archived and not exists(select from reader other join barriers b on b.dst=other.uid and b.src=a.id where other.cid=r.cid)) messages from account a where id=${u.id}`,
   );
 route("GET auth/me", empty, async (_, u) => me(u));
 route(
@@ -233,7 +233,7 @@ route(
     const a = await one(sql`select purpose from asset where id=${id}`);
     if (a.purpose === "chat") {
       check(u.id, "Войдите", 401);
-      const m = await one(sql`select cid from message where attachment=${id}`);
+      const m = await one(sql`select m.cid from message m join reader r on r.cid=m.cid and r.uid=${u.id} where m.attachment=${id} and m.id>r.floor_id`);
       const { chat } = await import("./people");
       await chat(u.id, m.cid);
     } else
