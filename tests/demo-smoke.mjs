@@ -14,6 +14,9 @@ try {
     ["intro", "/messages?id=aaaa0000-0000-4000-8000-000000000330", "article"],
     ["pair", "/group", "article"],
     ["home", "/group", "article"],
+    ["moderator", "/admin", "h1"],
+    ["flat", "/group", "h1"],
+    ["former", "/group", "h1"],
   ]) {
     const page = await browser.newPage({ baseURL: url });
     const errors = [];
@@ -72,6 +75,48 @@ try {
       await expect(submit).toBeDisabled();
       await rent.nth(1).fill("40");
       await expect(submit).toBeEnabled();
+    }
+    if (login === "flat" || login === "former") {
+      const mobile = login === "former";
+      await page.setViewportSize({ width: mobile ? 375 : 1440, height: 910 });
+      const periods = page.getByText("История составов и взаиморасчёты", {
+        exact: true,
+      });
+      await periods.click();
+      if (mobile) {
+        await expect(page.getByText("Последний счёт за свет")).toBeVisible();
+        await expect(page.getByText("Записать возмещение")).toBeVisible();
+        await expect(page.getByText("Общий холодильник")).toHaveCount(0);
+      } else {
+        await page.getByText("Бюджет на месяц", { exact: true }).click();
+        await expect(page.getByText(/Учтено .*моя доля/)).toBeVisible();
+        await page.getByText("Регулярные платежи", { exact: true }).click();
+        await page.getByRole("button", { name: /Домашний интернет/ }).click();
+        await expect(
+          page.getByRole("button", { name: "Записать оплату в расходы" }),
+        ).toBeVisible();
+        await page.getByText("Регулярные платежи", { exact: true }).click();
+      }
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(mobile ? 375 : 1440);
+      await periods
+        .locator("..")
+        .screenshot({ path: "docs/screens/v04-" + login + ".png" });
+      if (!mobile) {
+        await page
+          .getByText("Групповые подписки на жильё", { exact: true })
+          .click();
+        await expect(
+          page.getByText("Квартира на троих", { exact: true }),
+        ).toBeVisible();
+        await page
+          .getByRole("button", { name: "Инвентарь", exact: true })
+          .click();
+        await expect(
+          page.getByRole("heading", { name: "Общий холодильник" }),
+        ).toBeVisible();
+      }
     }
     expect(errors).toEqual([]);
     const response = await page.request.post("/api/v1/auth/logout", {
