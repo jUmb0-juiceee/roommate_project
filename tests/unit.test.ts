@@ -265,3 +265,34 @@ test("proportional deposit returns conserve each contribution to the last cent",
   }
   expect(paid).toEqual(start);
 });
+
+import { balance } from "../apps/api/workspace";
+test("deterministic weighted and uneven settlements conserve every cent", () => {
+  const members = ["a", "b", "c"];
+  let seed = 42;
+  function next() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed;
+  }
+  for (let i = 0; i < 500; i++) {
+    const amount = 1 + (next() % 1000000000);
+    const weights = members.map(() => 1 + (next() % 10000));
+    const shares = divide(amount, 3, i % 2 ? "Поровну" : "Веса", weights)!;
+    expect(shares.reduce((a, b) => a + b, 0)).toBe(amount);
+    const rows = [
+      { owner: members[i % 3], participants: members, amount, shares },
+    ];
+    const { transfers, summary } = balance(members, rows);
+    expect(summary.reduce((v, r) => v + r.net, 0)).toBe(0);
+    const settled = balance(members, [
+      ...rows,
+      ...transfers.map((t) => ({
+        owner: t.from,
+        participants: [t.to],
+        amount: t.amount,
+        payment: true,
+      })),
+    ]);
+    expect(settled.summary.every((r) => r.net === 0)).toBe(true);
+  }
+});
