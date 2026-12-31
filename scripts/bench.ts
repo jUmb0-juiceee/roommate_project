@@ -1,3 +1,5 @@
+import { monitorEventLoopDelay } from "node:perf_hooks";
+import { freemem } from "node:os";
 import { randomBytes, createHash } from "node:crypto";
 import { db, query, one, sql, queryCount } from "../apps/api/db";
 import { routes } from "../apps/api/routes";
@@ -111,6 +113,20 @@ async function run() {
     ["balance", 2, {}],
     ["groups", 2, {}],
   ];
+  if (mode === "matrix") {
+    cases.splice(
+      2,
+      0,
+      ["people", 1, { max: "45000" }],
+      ["people", 1, { max: "70000" }],
+    );
+  }
+  if (process.env.REPORT === "md") {
+    console.log(
+      "|Маршрут|Параметр|n|Клиентов|Первый мс|p50|p95|Ошибки|SQL|RPS|CPU мс|RSS МиБ|",
+    );
+    console.log("|---|---|---|---|---|---|---|---|---|---|---|---|");
+  }
   if (mode === "gateway" || mode === "baseline") {
     cases.splice(
       0,
@@ -183,6 +199,9 @@ async function run() {
               .digest("hex")
               .slice(0, 16)
           : "-";
+      const lag = monitorEventLoopDelay({ resolution: 10 });
+      lag.enable();
+      const cpu = process.cpuUsage();
       const before = queryCount,
         t = performance.now(),
         times: number[] = [];
@@ -206,9 +225,35 @@ async function run() {
         }),
       );
       const duration = performance.now() - t;
+      lag.disable();
+      const used = process.cpuUsage(cpu);
+      const cpuMs = (used.user + used.system) / 1000;
+      const scenario =
+        Object.values(params)[0] === gid
+          ? "chat"
+          : (Object.values(params)[0] ?? "-");
       times.sort((a, b) => a - b);
       const pct = (p: number) => +times[Math.ceil(p * n) - 1].toFixed(1);
-      if (process.env.REPORT === "json") {
+      if (process.env.REPORT === "md") {
+        console.log(
+          "|" +
+            [
+              path,
+              scenario,
+              n,
+              c,
+              Math.round(cold),
+              pct(0.5),
+              pct(0.95),
+              errors,
+              http ? "-" : (queryCount - before) / n,
+              ((n * 1000) / duration).toFixed(1),
+              Math.round(cpuMs),
+              Math.round(process.memoryUsage().rss / 1048576),
+            ].join("|") +
+            "|",
+        );
+      } else if (process.env.REPORT === "json") {
         console.log(
           JSON.stringify({
             mode,
@@ -216,6 +261,12 @@ async function run() {
             who,
             profiles,
             population,
+            scenario,
+            cpuMs,
+            heapUsed: process.memoryUsage().heapUsed,
+            freeMemory: freemem(),
+            loopP95Ms: lag.count ? lag.percentile(95) / 1e6 : null,
+            sampleBytes: Buffer.byteLength(JSON.stringify(sample)),
             seed,
             n,
             c,
