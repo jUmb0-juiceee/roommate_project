@@ -18,3 +18,5 @@ media-backup
 **/.env*
 
 .local-backups
+
+coverage/

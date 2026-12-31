@@ -14,6 +14,7 @@
     "build": "tsc -p apps/api && next build apps/web --webpack",
     "typecheck": "tsc --noEmit && tsc -p apps/web --noEmit",
     "lint": "oxlint --deny-warnings apps/api apps/web/app packages tests prisma/seed.ts",
+    "coverage": "vitest run tests/unit.test.ts --coverage --coverage.include=apps/api/**/*.ts --coverage.include=packages/**/*.ts --coverage.reporter=text --coverage.reporter=json-summary --coverage.reporter=html",
     "test": "vitest run tests/unit.test.ts",
     "e2e": "playwright test"
   },
@@ -45,6 +46,7 @@
     "@types/node": "22",
     "@types/react": "19",
     "@types/react-dom": "19",
+    "@vitest/coverage-v8": "4.1.12",
     "concurrently": "9",
     "oxlint": "^1.100.0",
     "prettier": "3",
