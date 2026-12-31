@@ -14,6 +14,7 @@ jobs:
         options: --health-cmd "pg_isready -U room -d room_test" --health-interval 5s --health-retries 20
     env:
       APP_ENV: test
+      PRODUCT_ANALYTICS: "true"
       DATABASE_URL: postgresql://room:localdemo@127.0.0.1:55432/room_test
       ORIGIN: http://127.0.0.1:3000
     steps:

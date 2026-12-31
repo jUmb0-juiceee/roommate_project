@@ -172,6 +172,8 @@ route(
     );
     check(await verify(a.hash, d.password), "Неверный пароль", 403);
     await disable(u.id, "deleted");
+    await query(sql`delete from product_actor where uid=${u.id}`);
+    await query(sql`delete from milestone where uid=${u.id}`);
     for (const stmt of [
       sql`delete from departure_check where uid=${u.id}`,
       sql`delete from applicant where uid=${u.id}`,

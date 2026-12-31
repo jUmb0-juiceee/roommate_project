@@ -1,3 +1,4 @@
+import { track } from "./analytics";
 import "./settlement";
 import { repaymentInput } from "../../packages/contracts/api";
 import { z } from "zod";
@@ -83,6 +84,7 @@ route(
         ),
         "Баланс изменился, отклоните и создайте новую запись",
       );
+    if (d.action === "Получено") track(u.id, "repayment_confirmed");
     await query(
       sql`update repayment set state=${d.action},resolved=now() where id=${r.id}`,
     );

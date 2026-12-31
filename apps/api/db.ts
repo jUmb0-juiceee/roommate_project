@@ -6,7 +6,13 @@ type Rollback = () => Promise<void>;
 const local = new AsyncLocalStorage<{
   tx: Prisma.TransactionClient;
   rollback: Rollback[];
+  committed: Array<() => Promise<void>>;
 }>();
+export function afterCommit(effect: () => Promise<void>) {
+  const ctx = local.getStore();
+  if (!ctx) throw Error("No active transaction");
+  ctx.committed.push(effect);
+}
 export function onRollback(fn: Rollback) {
   const ctx = local.getStore();
   if (!ctx) throw Error("No active transaction");
@@ -38,11 +44,16 @@ export function check(
 export async function atomic<T>(fn: () => Promise<T>): Promise<T> {
   for (let i = 0; ; i++) {
     const rollback: Rollback[] = [];
+    const committed: Array<() => Promise<void>> = [];
+    let result: T;
     try {
-      return await db.$transaction((tx) => local.run({ tx, rollback }, fn), {
-        isolationLevel: "Serializable",
-        timeout: 15000,
-      });
+      result = await db.$transaction(
+        (tx) => local.run({ tx, rollback, committed }, fn),
+        {
+          isolationLevel: "Serializable",
+          timeout: 15000,
+        },
+      );
     } catch (e) {
       for (const cleanup of rollback.reverse())
         await cleanup().catch(() =>
@@ -58,6 +69,15 @@ export async function atomic<T>(fn: () => Promise<T>): Promise<T> {
       if (e.meta?.code === "23505") fail("Такая запись уже существует");
       throw e;
     }
+    // Outside the retry block: a telemetry failure can never replay a committed command.
+    for (const effect of committed) {
+      try {
+        await effect();
+      } catch {
+        console.error(JSON.stringify({ event: "post_commit_failed" }));
+      }
+    }
+    return result;
   }
 }
 export async function notify(ids: string[], body: string, path: string) {

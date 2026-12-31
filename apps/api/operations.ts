@@ -10,6 +10,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { randomUUID, createHash } from "node:crypto";
 import { observeTiming, exporter } from "./monitor";
+import { delivery, expireEvents } from "./analytics";
 import { streams } from "./stream";
 import { collectDeleted } from "./media";
 import { maintain } from "./maintenance";
@@ -38,6 +39,7 @@ route(
   async () => ({
     instance,
     ...stats,
+    productEvents: delivery,
     stream: streams.metrics(),
     memory: process.memoryUsage().rss,
     sqlCalls: queryCount,
@@ -157,6 +159,9 @@ export class Jobs
       }
       if (start >= this.nextCleanup) {
         await collectDeleted();
+        await expireEvents().catch(() =>
+          console.error(JSON.stringify({ event: "product_expiry_failed" })),
+        );
         this.nextCleanup = start + 300000;
       }
       stats.jobs++;

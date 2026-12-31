@@ -1,3 +1,4 @@
+import { track } from "./analytics";
 import { stopRequests } from "./groups";
 import { route, empty, demo } from "./routes";
 import { check, query, one, first, sql } from "./db";
@@ -32,6 +33,7 @@ for (const method of ["login", "register"])
             sql`insert into account(email,name,hash) values(${d.email},${d.name},${password}) returning id`,
           )
         ).id;
+        track(uid, "user_registered");
       } else {
         const u = await first(
           sql`select id,hash,status from account where email=${d.email}`,
@@ -141,7 +143,9 @@ route(
   }),
   async ({ state, data, resumeOn }, u) => {
     if (state !== "Черновик") complete.parse(data);
-    const old = await one(sql`select profile from account where id=${u.id}`);
+    const old = await one(
+      sql`select profile,state from account where id=${u.id}`,
+    );
     const keys = [
       "city",
       "districts",
@@ -201,6 +205,8 @@ route(
     await query(
       sql`update account set resume_on=${resumeOn ?? null}::date,name=${data.name || u.name},profile=${JSON.stringify(data)}::jsonb,city=${data.city ?? null},state=${state},districts=${data.districts || []}::text[],budget=${data.budget ?? null}::int,startdate=${data.startdate ?? null}::date,enddate=${data.enddate ?? null}::date,avatar=${data.avatar || null},seen=now() where id=${u.id}`,
     );
+    if (state !== "Черновик" && old.state === "Черновик")
+      track(u.id, "profile_completed");
     if (state === "Активна")
       await (await import("./people")).alertCandidates(u.id, data);
   },

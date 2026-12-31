@@ -1,3 +1,4 @@
+import { track } from "./analytics";
 import "./conversations";
 import "./notices";
 import { active, allowed, readers, closePair } from "./contact";
@@ -48,6 +49,7 @@ route(
       sql`insert into interest values(${a},${b},${action},${action === "skip" ? sql`now()+interval '14 days'` : sql`null`}) on conflict(src,dst) do update set kind=excluded.kind,until=excluded.until`,
     );
     if (action === "skip") return;
+    track(a, "interest_sent");
     if (
       !(await first(
         sql`select from interest where src=${b} and dst=${a} and kind='like'`,
@@ -60,6 +62,8 @@ route(
       sql`insert into chat(kind,a,b) values('Личный',${x},${y}) returning id`,
     );
     await readers(c.id, [a, b]);
+    track(a, "mutual_match_created");
+    track(b, "mutual_match_created");
     await query(
       sql`delete from interest where src in (${a},${b}) and dst in (${a},${b})`,
     );

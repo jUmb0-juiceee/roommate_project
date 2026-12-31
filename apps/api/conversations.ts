@@ -1,3 +1,4 @@
+import { track } from "./analytics";
 import { z } from "zod";
 import { route, byId, id, page } from "./routes";
 import { query, one, first, check, sql, atomic } from "./db";
@@ -81,9 +82,11 @@ route(
       await one(
         sql`select id from asset where id=${attachment} and uid=${u.id} and purpose='chat'`,
       );
-    await query(
-      sql`insert into message(cid,uid,body,attachment,nonce,reply) values(${id},${u.id},${body},${attachment || null},${nonce ?? null},${reply ?? null}::int) on conflict(cid,uid,nonce) do nothing`,
+    const inserted = await first(
+      sql`insert into message(cid,uid,body,attachment,nonce,reply) values(${id},${u.id},${body},${attachment || null},${nonce ?? null},${reply ?? null}::int) on conflict(cid,uid,nonce) do nothing returning id`,
     );
+    if (!inserted) return;
+    track(u.id, "message_sent");
     const path = "/messages?id=" + id;
     await query(
       sql`insert into notice(uid,body,path) select uid,'Новое сообщение',${path} from reader r where not r.muted and not r.archived and not exists(select from account where account.id=r.uid and 'Сообщения'=any(muted)) and cid=${id} and uid<>${u.id} and not exists(select from notice n where n.uid=r.uid and not seen and n.path=${path} and body='Новое сообщение')`,

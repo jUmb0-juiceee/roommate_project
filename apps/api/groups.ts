@@ -1,3 +1,4 @@
+import { track } from "./analytics";
 import { summary, fitsThird } from "./group-policy";
 export { summary, fitsThird } from "./group-policy";
 import { query, one, first, sql, check, notify } from "./db";
@@ -99,6 +100,7 @@ async function create(uid: string) {
   await query(sql`insert into team(id,leader) values(${id},${uid})`);
   await query(sql`insert into member(uid,gid) values(${uid},${id})`);
   await readers(id, [uid]);
+  track(uid, "group_created");
   await query(sql`delete from invite where uid=${uid}`);
   return { id, leader: uid };
 }
@@ -203,6 +205,7 @@ route(
     await query(sql`insert into member(uid,gid) values(${u.id},${d.id})`);
     await query(sql`delete from invite where uid=${u.id}`);
     await readers(d.id, [u.id]);
+    track(u.id, "group_member_joined");
     await changed(d.id);
   },
 );

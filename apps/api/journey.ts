@@ -1,3 +1,4 @@
+import { track } from "./analytics";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { route, id, page } from "./routes";
@@ -312,6 +313,8 @@ route(
     }
     if (state !== r.state) approvals = state === proposed ? [u.id] : [];
     const done = terminal.includes(state);
+    if (state === confirmed && r.state !== state)
+      track(u.id, "viewing_scheduled");
     if (done && cid)
       await query(sql`update chat set closed=true where id=${cid}`);
     await query(
