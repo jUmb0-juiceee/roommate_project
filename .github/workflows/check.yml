@@ -31,6 +31,7 @@ jobs:
       - run: node scripts/audit.mjs
       - run: pnpm coverage
       - run: docker compose -f compose.scale.yaml config --quiet
+      - run: GRAFANA_PASSWORD=validation-only docker compose -f compose.scale.yaml -f compose.monitor.yaml config --quiet
       - run: pnpm migrate
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium

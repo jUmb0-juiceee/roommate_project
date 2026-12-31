@@ -118,3 +118,7 @@ docker compose exec -T api pnpm seed
 ```
 
 Последняя команда только для локального демо room_demo. Она один раз добавляет учебную группу и архив, без сброса существующих сценариев. API устанавливает 014–019 при старте. Запуск после остановки — `docker compose up -d --wait`. Переход на [локальный сайт](http://127.0.0.1:3000). Для запуска вне Docker по-прежнему нужны Node 22, pnpm 10.28.2, PostgreSQL, `pnpm migrate` и `pnpm dev`. Публичный доступ не предусмотрен.
+
+## Проверка v0.8
+
+Локальный запуск с настроенным .env через `docker compose up -d --build --wait`. Отдельная команда `docker compose exec -T api pnpm seed` устанавливает демо при DEMO_MODE=true. Вход на http://127.0.0.1:3000/login. [Тесты](docs/engineering/testing-v08.md), [покрытие](docs/engineering/coverage-v08.md), [права](docs/engineering/security-audit-v08.md), [аналитика](docs/analytics/ARCHITECTURE.md), [мониторинг](docs/engineering/monitoring-v08.md).

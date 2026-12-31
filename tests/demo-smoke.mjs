@@ -16,6 +16,7 @@ try {
     ["flat3", "/group", "h1"],
     ["owner", "/listings", "article"],
     ["team", "/group", "article"],
+    ["team2", "/group", "article"],
     ["admin", "/admin", "summary"],
     ["intro", "/messages?id=aaaa0000-0000-4000-8000-000000000330", "article"],
     ["pair", "/group", "article"],
