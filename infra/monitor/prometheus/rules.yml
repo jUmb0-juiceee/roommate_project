@@ -1,0 +1,14 @@
+groups:
+  - name: roommate
+    rules:
+      - alert: RoommateDown
+        expr: up{job="roommate"} == 0
+        for: 1m
+      - alert: RoommateWorkerStale
+        expr: time() - roommate_last_success_timestamp_seconds{instance="worker:9090"} > 300
+        for: 2m
+      - alert: RoommateServerErrors
+        expr: sum by (instance) (rate(roommate_requests_total{code=~"5.."}[5m])) > 0.1
+        for: 2m
+      - alert: RoommateJobFailed
+        expr: increase(roommate_jobs_failed_total[5m]) > 0

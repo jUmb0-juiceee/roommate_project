@@ -1,0 +1,292 @@
+{
+  "title": "ROOMMATE",
+  "uid": "roommate",
+  "schemaVersion": 39,
+  "refresh": "10s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Application Overview · RSS",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "room"
+      },
+      "targets": [
+        {
+          "expr": "roommate_rss_bytes",
+          "refId": "A",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "title": "API · p95",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "room"
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95,sum by(le,instance)(rate(roommate_http_duration_seconds_bucket[2m])))",
+          "refId": "A",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "title": "API · 5xx",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "room"
+      },
+      "targets": [
+        {
+          "expr": "sum by(instance)(rate(roommate_requests_total{code=~\"5..\"}[2m]))",
+          "refId": "A",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "title": "Search · p95",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "room"
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95,sum by(le,instance)(rate(roommate_http_duration_seconds_bucket{family=\"people\"}[2m])))",
+          "refId": "A",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "title": "PostgreSQL · Prisma calls",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "room"
+      },
+      "targets": [
+        {
+          "expr": "rate(roommate_sql_calls_total[2m])",
+          "refId": "A",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "title": "Rate limiting · HTTP 429",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "room"
+      },
+      "targets": [
+        {
+          "expr": "rate(roommate_requests_total{code=\"429\"}[2m])",
+          "refId": "A",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "title": "SSE · connections",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "room"
+      },
+      "targets": [
+        {
+          "expr": "roommate_sse_active",
+          "refId": "A",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "title": "Background jobs · last duration",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "room"
+      },
+      "targets": [
+        {
+          "expr": "roommate_last_job_seconds{instance=\"worker:9090\"}",
+          "refId": "A",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 9,
+      "title": "Media · requests",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "room"
+      },
+      "targets": [
+        {
+          "expr": "sum by(instance)(rate(roommate_http_duration_seconds_count{family=\"media\"}[2m]))",
+          "refId": "A",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 10,
+      "title": "Messaging · signals",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "room"
+      },
+      "targets": [
+        {
+          "expr": "rate(roommate_sse_signals_total[2m])",
+          "refId": "A",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      }
+    }
+  ]
+}
