@@ -16,3 +16,5 @@ media-backup
 **/media-backup
 **/test-results
 **/.env*
+
+.local-backups
