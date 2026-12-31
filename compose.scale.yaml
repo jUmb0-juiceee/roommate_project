@@ -1,4 +1,24 @@
 name: roommate-scale
+x-env: &env
+  APP_ENV: test
+  DATABASE_URL: postgresql://room:localdemo@db:5432/room_load06?connection_limit=6&pool_timeout=5
+  ORIGIN: http://127.0.0.1:3087
+  DEMO_MODE: "false"
+  CONTAINER: "true"
+  TRUSTED_PROXY: 172.31.207.14
+  RATE_STORE: postgres
+  JOBS_MODE: external
+x-api: &api
+  image: roommate-local
+  networks: [default,edge]
+  depends_on:
+    migrate: {condition: service_completed_successfully}
+  volumes: [loadmedia:/app/media]
+  healthcheck:
+    test: ["CMD","node","-e","fetch('http://127.0.0.1:4000/api/v1/health/ready').then(r=>process.exit(+!r.ok))"]
+    interval: 5s
+    retries: 20
+  stop_grace_period: 25s
 services:
   db:
     image: postgres:17-alpine
@@ -12,5 +32,56 @@ services:
       test: ["CMD-SHELL","pg_isready -U room -d room_load06"]
       interval: 3s
       retries: 30
+  migrate:
+    image: roommate-local
+    environment: *env
+    depends_on:
+      db: {condition: service_healthy}
+    command: ["pnpm","migrate"]
+  api-a:
+    <<: *api
+    environment:
+      <<: *env
+      INSTANCE_ID: api-a
+  api-b:
+    <<: *api
+    environment:
+      <<: *env
+      INSTANCE_ID: api-b
+  worker:
+    image: roommate-local
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    environment:
+      <<: *env
+      INSTANCE_ID: worker
+      JOBS_MODE: worker
+    volumes: [loadmedia:/app/media]
+    stop_grace_period: 25s
+  web:
+    image: roommate-local
+    networks: [edge]
+    command: ["pnpm","exec","next","start","apps/web","-H","0.0.0.0"]
+  gateway:
+    image: nginx:stable-alpine
+    networks:
+      edge:
+        ipv4_address: 172.31.207.14
+    depends_on:
+      api-a: {condition: service_healthy}
+      api-b: {condition: service_healthy}
+      web: {condition: service_started}
+    ports: ["127.0.0.1:3087:80"]
+    volumes: ["./infra/scale.conf:/etc/nginx/nginx.conf:ro"]
+    healthcheck:
+      test: ["CMD","wget","-qO","/dev/null","http://127.0.0.1/api/v1/health/ready"]
+      interval: 5s
+      retries: 15
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.31.207.0/28
 volumes:
+  loadmedia:
   loadpg:

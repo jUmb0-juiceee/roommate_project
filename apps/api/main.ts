@@ -6,6 +6,7 @@ import { Controller, Module, Get, All, Req, Res } from "@nestjs/common";
 
 import type { Request, Response } from "express";
 
+import { sharedLimit } from "./throttle";
 import { rateLimit } from "express-rate-limit";
 import { configuration } from "./environment";
 import { docs } from "./openapi";
@@ -26,7 +27,7 @@ import "./workspace";
 import "./ledger";
 import "./joining";
 import { activity } from "./activity";
-const { origin, port, test } = configuration(process.env);
+const { origin, port, test, worker } = configuration(process.env);
 @Controller()
 class Api {
   @Get("health/live") live() {
@@ -84,41 +85,63 @@ class Api {
 }
 @Module({
   controllers: [Api],
-  providers: [Jobs, { provide: "MessageStreams", useValue: streams }],
+  providers: [
+    ...(worker === "inline" ? [Jobs] : []),
+    { provide: "MessageStreams", useValue: streams },
+  ],
 })
-class App {}
+class App {
+  async onApplicationShutdown() {
+    if (worker === "external") await db.$disconnect();
+  }
+}
+@Module({ providers: [Jobs] })
+class Worker {}
 async function start() {
+  if (worker === "worker") {
+    await db.$queryRaw`select bucket from request_bucket limit 1`;
+    const context = await NestFactory.createApplicationContext(Worker, {
+      logger: ["error"],
+    });
+    context.enableShutdownHooks();
+    return;
+  }
   const app = await NestFactory.create<
     import("@nestjs/platform-express").NestExpressApplication
   >(App, { logger: ["error"] });
   app.setGlobalPrefix("api/v1");
+  if (process.env.TRUSTED_PROXY)
+    app.set("trust proxy", process.env.TRUSTED_PROXY);
   app.use(observe);
-  const limiter = (limit: number) =>
-    rateLimit({
-      limit,
-      windowMs: 60000,
-      handler: (_req, res) =>
-        res.status(429).json({
-          code: 429,
-          kind: "rate_limit",
-          message: "Слишком часто. Повторите через минуту",
-          requestId: res.locals.id,
-        }),
-    });
-  app.use(
-    ["/api/v1/auth/password", "/api/v1/auth/login", "/api/v1/auth/register"],
-    limiter(process.env.APP_ENV === "test" ? 120 : 35),
-  );
-  app.use(
-    [
-      "/api/v1/messages/send",
-      "/api/v1/interests",
-      "/api/v1/reports",
-      "/api/v1/media/upload",
-    ],
-    limiter(80),
-  );
-  app.use(limiter(2400));
+  if (process.env.RATE_STORE === "postgres") app.use(sharedLimit);
+  else {
+    const limiter = (limit: number) =>
+      rateLimit({
+        limit,
+        windowMs: 60000,
+        handler: (_req, res) =>
+          res.status(429).json({
+            code: 429,
+            kind: "rate_limit",
+            message: "Слишком часто. Повторите через минуту",
+            requestId: res.locals.id,
+          }),
+      });
+    app.use(
+      ["/api/v1/auth/password", "/api/v1/auth/login", "/api/v1/auth/register"],
+      limiter(process.env.APP_ENV === "test" ? 120 : 35),
+    );
+    app.use(
+      [
+        "/api/v1/messages/send",
+        "/api/v1/interests",
+        "/api/v1/reports",
+        "/api/v1/media/upload",
+      ],
+      limiter(80),
+    );
+    app.use(limiter(2400));
+  }
   app.useBodyParser("json", { limit: "8mb" });
   if (process.env.APP_ENV !== "production") docs(app);
   app.enableShutdownHooks();

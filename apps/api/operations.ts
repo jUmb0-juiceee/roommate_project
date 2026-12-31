@@ -9,6 +9,7 @@ import type { Request, Response, NextFunction } from "express";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { randomUUID, createHash } from "node:crypto";
+import { streams } from "./stream";
 import { collectDeleted } from "./media";
 import { maintain } from "./maintenance";
 import { route, empty, routes } from "./routes";
@@ -17,6 +18,7 @@ export const sessionHash = (req: Request) =>
   createHash("sha256")
     .update(req.headers.cookie?.match(/(?:^|; *)rm=([a-f0-9]{64})/)?.[1] || "")
     .digest("hex");
+const instance = process.env.INSTANCE_ID ?? "local";
 const stats = {
   requests: 0,
   denied: 0,
@@ -32,7 +34,10 @@ route(
   "GET admin/metrics",
   empty,
   async () => ({
+    instance,
     ...stats,
+    stream: streams.metrics(),
+    memory: process.memoryUsage().rss,
     sqlCalls: queryCount,
     uptimeSeconds: Math.floor(process.uptime()),
   }),
@@ -44,6 +49,7 @@ export function observe(req: Request, res: Response, next: NextFunction) {
   res.locals.id = requestId;
   res.set({
     "Cache-Control": "private, no-store",
+    "X-Roommate-Instance": instance,
     "X-Request-ID": requestId,
     "X-Content-Type-Options": "nosniff",
   });
@@ -68,6 +74,7 @@ export function observe(req: Request, res: Response, next: NextFunction) {
     console.log(
       JSON.stringify({
         event: "http",
+        instance,
         requestId,
         path,
         method: req.method,
@@ -152,7 +159,11 @@ export class Jobs
       stats.jobs++;
       stats.lastSuccess = new Date().toISOString();
       console.log(
-        JSON.stringify({ event: "maintenance", ms: Date.now() - start }),
+        JSON.stringify({
+          event: "maintenance",
+          instance,
+          ms: Date.now() - start,
+        }),
       );
     } catch {
       stats.failures++;
@@ -164,7 +175,8 @@ export class Jobs
   onApplicationBootstrap() {
     this.tick();
     this.timer = setInterval(() => this.tick(), 60000);
-    this.timer.unref();
+    // In a standalone worker the timer owns the event loop.
+    if (process.env.JOBS_MODE !== "worker") this.timer.unref();
   }
   async beforeApplicationShutdown() {
     clearInterval(this.timer);

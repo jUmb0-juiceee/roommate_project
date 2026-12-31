@@ -7,6 +7,7 @@ export function maintain() {
       sql`select pg_try_advisory_xact_lock(760006) acquired`,
     );
     if (!lock.acquired) return false;
+    await query(sql`delete from request_bucket where expires<=now()`);
     await query(sql`delete from session where expires<=now()`);
     await query(
       sql`update account set state='Активна',resume_on=null,seen=now() where resume_on<=current_date and state='Пауза' and status='active'`,
@@ -46,7 +47,6 @@ export function maintain() {
         "Знакомство в ближайший час",
         "/messages?id=" + m.cid,
       );
-    await query(sql`delete from session where expires<=now()`);
     await stopRequests(
       sql`l.expires<=now() and r.state not in ('Просмотр подтверждён','Посмотрели')`,
       "Истёк срок объявления",

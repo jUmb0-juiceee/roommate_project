@@ -18,6 +18,17 @@ class Streams implements OnApplicationBootstrap, BeforeApplicationShutdown {
   private watchers = new Set<Watch>();
   private timer?: ReturnType<typeof setInterval>;
   private refreshing = false;
+  private refreshes = 0;
+  private failures = 0;
+  private signals = 0;
+  metrics() {
+    return {
+      active: this.watchers.size,
+      refreshes: this.refreshes,
+      failures: this.failures,
+      signals: this.signals,
+    };
+  }
   private closed = false;
   subscribe(w: Watch) {
     check(
@@ -40,6 +51,7 @@ class Streams implements OnApplicationBootstrap, BeforeApplicationShutdown {
   private async refresh() {
     if (this.refreshing || !this.watchers.size) return;
     this.refreshing = true;
+    this.refreshes++;
     const list = [...this.watchers];
     try {
       // One statement validates each session and reader in the same snapshot as its cursor.
@@ -67,11 +79,13 @@ class Streams implements OnApplicationBootstrap, BeforeApplicationShutdown {
         if (changed || Date.now() - w.last > 12000) {
           if (!w.res.write(changed ? "data: sync\n\n" : ": heartbeat\n\n"))
             w.res.end();
+          if (changed) this.signals++;
           w.last = Date.now();
           w.signature = signature;
         }
       });
     } catch {
+      this.failures++;
       for (const w of list) w.res.end();
       console.error(JSON.stringify({ event: "stream_refresh_failed" }));
     } finally {

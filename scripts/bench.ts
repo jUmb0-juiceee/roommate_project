@@ -82,14 +82,20 @@ async function run() {
     process.env.APP_ENV !== "test" ||
     url.hostname !== "127.0.0.1" ||
     url.pathname !== "/room_load06" ||
-    !["55432","55437"].includes(url.port) ||
+    url.search ||
+    url.hash ||
+    !["55432", "55437"].includes(url.port) ||
     (await one(sql`select current_database() db`)).db !== "room_load06"
   )
     throw Error("Local load DB only");
   if (["seed", "extend"].includes(process.argv[2])) return generate();
-  const http = process.argv[2] === "http",
+  const mode = process.argv[2],
+    http = mode === "http" || mode === "gateway" || mode === "baseline",
     token = randomBytes(32).toString("hex"),
     hash = createHash("sha256").update(token).digest("hex");
+  if ((mode === "gateway" || mode === "baseline") && url.port !== "55437")
+    throw Error("Scale only");
+  if (mode === "http" && url.port !== "55432") throw Error("Use gateway");
   const gid = (await one(sql`select id from team where leader=${id(2)}`)).id;
   const n = number("SAMPLES", 12, 500),
     c = number("CLIENTS", 1, 10);
@@ -105,91 +111,148 @@ async function run() {
     ["balance", 2, {}],
     ["groups", 2, {}],
   ];
-  if (process.argv[2] === "large")
+  if (mode === "gateway" || mode === "baseline") {
+    cases.splice(
+      0,
+      cases.length,
+      ["people", 1, { max: "30000" }],
+      ["listings", 1, {}],
+      ["messages", 2, { id: gid }],
+      ["balance", 2, {}],
+    );
+  }
+  if (mode === "large")
     cases.splice(0, cases.length, [
       "people",
       1,
       { max: String(20000 + profiles) },
     ]);
-  for (const [path, who, params] of cases) {
-    const route = routes.get("GET " + path)!,
-      data = route.schema.parse(params),
-      uid = id(who);
-    if (http)
-      await query(
-        sql`insert into session(token,uid,expires) values(${hash},${uid},now()+interval '10 minutes') on conflict(token) do update set uid=excluded.uid`,
-      );
-    const call = async () => {
-      if (!http) return route.run(data, { id: uid }, null!, null!);
-      const res = await fetch(
-        "http://127.0.0.1:4000/api/v1/" +
-          path +
-          "?" +
-          new URLSearchParams(params),
-        {
-          headers: { cookie: "rm=" + token },
-          signal: AbortSignal.timeout(30000),
-          redirect: "error",
-        },
-      );
-      if (!res.ok) throw Error(String(res.status));
-      return res.json();
-    };
-    const start = performance.now(),
-      sample = await call(),
-      cold = performance.now() - start;
-    if (Array.isArray(sample) && !sample.length) throw Error("Empty " + path);
-    const fingerprint =
-      path === "people"
-        ? createHash("sha256")
-            .update(JSON.stringify(sample))
-            .digest("hex")
-            .slice(0, 16)
-        : "-";
-    const before = queryCount,
-      t = performance.now(),
-      times: number[] = [];
-    let errors = 0;
-    await Promise.all(
-      Array.from({ length: c }, async (_, j) => {
-        for (let i = j; i < n; i += c) {
-          const a = performance.now();
-          try {
-            await call();
-          } catch {
-            errors++;
-          }
-          times.push(performance.now() - a);
+  const failures: Record<string, number> = {};
+  const replicas = new Set<string>();
+  try {
+    for (const [path, who, params] of cases) {
+      const route = routes.get("GET " + path)!,
+        data = route.schema.parse(params),
+        uid = id(who);
+      if (http)
+        await query(
+          sql`insert into session(token,uid,expires) values(${hash},${uid},now()+interval '10 minutes') on conflict(token) do update set uid=excluded.uid`,
+        );
+      const call = async () => {
+        if (!http) return route.run(data, { id: uid }, null!, null!);
+        const res = await fetch(
+          "http://127.0.0.1:" +
+            (mode === "gateway"
+              ? "3087"
+              : mode === "baseline"
+                ? "4017"
+                : "4000") +
+            "/api/v1/" +
+            path +
+            "?" +
+            new URLSearchParams(params),
+          {
+            headers: { cookie: "rm=" + token },
+            signal: AbortSignal.timeout(30000),
+            redirect: "error",
+          },
+        );
+        const instance = res.headers.get("x-roommate-instance");
+        if (instance) replicas.add(instance);
+        if (!res.ok) {
+          await res.body?.cancel();
+          throw Error(String(res.status));
         }
-      }),
-    );
-    const duration = performance.now() - t;
-    times.sort((a, b) => a - b);
-    const pct = (p: number) => +times[Math.ceil(p * n) - 1].toFixed(1);
-    console.log(
-      [
-        path,
-        who,
-        Object.values(params)[0] === gid
-          ? "chat"
-          : (Object.values(params)[0] ?? "-"),
-        n,
-        c,
-        Math.round(cold),
-        pct(0.5),
-        pct(0.9),
-        pct(0.95),
-        n >= 100 ? pct(0.99) : "-",
-        errors,
-        http ? "-" : (queryCount - before) / n,
-        Math.round(duration),
-        +((1000 * n) / duration).toFixed(1),
-        Math.round(process.memoryUsage().rss / 1048576),
-        fingerprint,
-      ].join(" "),
-    );
-    if (errors) process.exitCode = 1;
+        return res.json();
+      };
+      const start = performance.now(),
+        sample = await call(),
+        cold = performance.now() - start;
+      if (Array.isArray(sample) && !sample.length) throw Error("Empty " + path);
+      const fingerprint =
+        path === "people"
+          ? createHash("sha256")
+              .update(JSON.stringify(sample))
+              .digest("hex")
+              .slice(0, 16)
+          : "-";
+      const before = queryCount,
+        t = performance.now(),
+        times: number[] = [];
+      let errors = 0;
+      await Promise.all(
+        Array.from({ length: c }, async (_, j) => {
+          for (let i = j; i < n; i += c) {
+            const a = performance.now();
+            try {
+              await call();
+            } catch (error) {
+              const status =
+                error instanceof Error && /^\d{3}$/.test(error.message)
+                  ? error.message
+                  : "transport";
+              failures[status] = (failures[status] ?? 0) + 1;
+              errors++;
+            }
+            times.push(performance.now() - a);
+          }
+        }),
+      );
+      const duration = performance.now() - t;
+      times.sort((a, b) => a - b);
+      const pct = (p: number) => +times[Math.ceil(p * n) - 1].toFixed(1);
+      if (process.env.REPORT === "json") {
+        console.log(
+          JSON.stringify({
+            mode,
+            path,
+            who,
+            profiles,
+            seed,
+            n,
+            c,
+            first: cold,
+            p50: pct(0.5),
+            p90: pct(0.9),
+            p95: pct(0.95),
+            p99: n >= 100 ? pct(0.99) : null,
+            errors,
+            duration,
+            rps: (n * 1000) / duration,
+            rss: process.memoryUsage().rss,
+            fingerprint,
+            sqlCalls: http ? null : (queryCount - before) / n,
+            replicas: [...replicas],
+            failures,
+          }),
+        );
+      } else
+        console.log(
+          [
+            path,
+            who,
+            Object.values(params)[0] === gid
+              ? "chat"
+              : (Object.values(params)[0] ?? "-"),
+            n,
+            c,
+            Math.round(cold),
+            pct(0.5),
+            pct(0.9),
+            pct(0.95),
+            n >= 100 ? pct(0.99) : "-",
+            errors,
+            http ? "-" : (queryCount - before) / n,
+            Math.round(duration),
+            +((1000 * n) / duration).toFixed(1),
+            Math.round(process.memoryUsage().rss / 1048576),
+            fingerprint,
+          ].join(" "),
+        );
+      if (errors) process.exitCode = 1;
+    }
+  } finally {
+    if (http) await query(sql`delete from session where token=${hash}`);
   }
-  if (http) await query(sql`delete from session where token=${hash}`);
 }
 run().finally(() => db.$disconnect());

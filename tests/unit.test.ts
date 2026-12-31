@@ -340,3 +340,19 @@ test("budget pruning retains all ties even with ideal other dimensions", () => {
   }
   expect(budgetWindow(30000, 70)).toBeNull();
 });
+
+test("invalid workers and untrusted proxy masks are rejected", () => {
+  const env = {
+    APP_ENV: "test",
+    ORIGIN: "http://127.0.0.1:3000",
+    DATABASE_URL: "postgresql://localhost/room_test",
+  };
+  expect(configuration(env).worker).toBe("inline");
+  for (const bad of [
+    { JOBS_MODE: "on" },
+    { TRUSTED_PROXY: "0.0.0.0/0" },
+    { RATE_STORE: "random" },
+    { INSTANCE_ID: "bad value" },
+  ])
+    expect(() => configuration({ ...env, ...bad })).toThrow();
+});

@@ -1,3 +1,4 @@
+import { isIP as requireProxyIp } from "node:net";
 export function configuration(env: NodeJS.ProcessEnv) {
   const {
     ORIGIN: origin,
@@ -36,5 +37,18 @@ export function configuration(env: NodeJS.ProcessEnv) {
   const port = Number(env.API_PORT ?? 4000);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw Error("Invalid API_PORT");
-  return { origin, port, test: mode === "test" && database === "room_test" };
+  const worker = env.JOBS_MODE ?? "inline";
+  if (
+    !["inline", "external", "worker"].includes(worker) ||
+    (env.INSTANCE_ID && !/^[a-z0-9-]{1,32}$/.test(env.INSTANCE_ID)) ||
+    !["memory", "postgres"].includes(env.RATE_STORE ?? "memory") ||
+    (env.TRUSTED_PROXY && !requireProxyIp(env.TRUSTED_PROXY))
+  )
+    throw Error("Invalid runtime settings");
+  return {
+    worker,
+    origin,
+    port,
+    test: mode === "test" && database === "room_test",
+  };
 }
