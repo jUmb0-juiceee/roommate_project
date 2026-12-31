@@ -30,6 +30,12 @@ jobs:
       - run: pnpm typecheck
       - run: node scripts/audit.mjs
       - run: pnpm coverage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unit-coverage
+          retention-days: 7
+          path: coverage/
+          if-no-files-found: error
       - run: docker compose -f compose.scale.yaml config --quiet
       - run: GRAFANA_PASSWORD=validation-only docker compose -f compose.scale.yaml -f compose.monitor.yaml config --quiet
       - run: pnpm migrate

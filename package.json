@@ -14,7 +14,7 @@
     "build": "tsc -p apps/api && next build apps/web --webpack",
     "typecheck": "tsc --noEmit && tsc -p apps/web --noEmit",
     "lint": "oxlint --deny-warnings apps/api apps/web/app packages tests prisma/seed.ts",
-    "coverage": "vitest run tests/unit.test.ts tests/unit --coverage --coverage.include=apps/api/**/*.ts --coverage.include=packages/**/*.ts --coverage.reporter=text --coverage.reporter=json-summary --coverage.reporter=html",
+    "coverage": "vitest run tests/unit.test.ts tests/unit --coverage --coverage.include=apps/api/**/*.ts --coverage.include=packages/**/*.ts --coverage.reporter=text --coverage.reporter=json-summary --coverage.reporter=html && node scripts/coverage-report.mjs",
     "test": "vitest run tests/unit.test.ts tests/unit",
     "e2e": "playwright test"
   },
