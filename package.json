@@ -35,7 +35,7 @@
     "react-hook-form": "7",
     "reflect-metadata": "0.2",
     "rxjs": "7",
-    "sharp": "0.35.5",
+    "sharp": "0.35.6",
     "tailwindcss": "4",
     "zod": "4"
   },
