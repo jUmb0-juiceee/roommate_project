@@ -1,7 +1,31 @@
-// match() always includes budget (20). All other weights total at most 85.
-// To round to at least s, even a perfect remainder needs the ratio below.
+export const weights = Object.freeze({
+  budget: 20,
+  districts: 20,
+  dates: 15,
+  sleep: 10,
+  clean: 15,
+  visitors: 10,
+  social: 5,
+  tolerance: 10,
+});
+const maximum = Object.values(weights).reduce((a, b) => a + b, 0);
+// Even a perfect remainder must reach score - 0.5. Keep ties and round out.
+// Both cross products stay exact at the profile limit of 10 million.
 export function budgetWindow(budget: number, score: number) {
-  const ratio = 1 - ((100.5 - score) * 105) / 2000;
-  if (ratio <= 0 || !Number.isSafeInteger(budget) || budget <= 0) return null;
-  return { low: Math.floor(budget * ratio), high: Math.ceil(budget / ratio) };
+  if (
+    !Number.isSafeInteger(budget) ||
+    budget < 1 ||
+    budget > 10000000 ||
+    !Number.isInteger(score) ||
+    score < 0 ||
+    score > 100
+  )
+    return null;
+  const denominator = 200 * weights.budget;
+  const numerator = denominator - (201 - 2 * score) * maximum;
+  if (numerator <= 0) return null;
+  return {
+    low: Math.floor((budget * numerator) / denominator),
+    high: Math.ceil((budget * denominator) / numerator),
+  };
 }

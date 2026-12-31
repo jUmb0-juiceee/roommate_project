@@ -228,3 +228,21 @@ test("one cent and partial reimbursement conserve balances", () => {
     { from: "b", to: "a", amount: 3 },
   ]);
 });
+
+test.each([
+  { shares: [-1, 11] },
+  { shares: [10, 0, 1] },
+  { shares: [5] },
+  { participants: ["b", "b"] },
+  { payment: true },
+  { payment: true, participants: ["a"] },
+])("inconsistent but net-zero entry must fail %#", (delta) => {
+  expect(() => balance(["a", "b"], [{ ...item, ...delta }])).toThrow();
+});
+test("duplicate member cannot represent two seats", () =>
+  expect(() => balance(["a", "a"], [])).toThrow());
+
+test.each([-1, 101, NaN, Infinity, 99.5])(
+  "unknown threshold %s falls back to full search",
+  (s) => expect(budgetWindow(50000, s)).toBeNull(),
+);

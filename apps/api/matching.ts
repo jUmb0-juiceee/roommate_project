@@ -1,3 +1,4 @@
+import { weights } from "./ranking";
 import { habits } from "../../packages/contracts";
 import type { Row } from "./db";
 const day = (d: string) => Date.parse(d) / 86400000;
@@ -86,21 +87,21 @@ export function match(a: Row, b: Row) {
   }
   add(
     "Бюджет",
-    20,
+    weights.budget,
     Math.min(a.budget, b.budget) / Math.max(a.budget, b.budget),
   );
   if (areas && ![a.districtRule, b.districtRule].includes("Неважно"))
     add(
       "Общие районы · " + common,
-      20,
+      weights.districts,
       common / new Set([...a.districts, ...b.districts]).size,
     );
-  add("Пересечение дат и срока", 15, (dates + terms) / 2);
-  add("Режим сна", 10, values.sleep);
-  add("Чистота", 15, values.clean);
+  add("Пересечение дат и срока", weights.dates, (dates + terms) / 2);
+  add("Режим сна", weights.sleep, values.sleep);
+  add("Чистота", weights.clean, values.clean);
   add(
     "Гости и шум",
-    10,
+    weights.visitors,
     avg([values.guests, values.noise].filter(Number.isFinite)),
   );
   if (
@@ -109,7 +110,7 @@ export function match(a: Row, b: Row) {
     !a.hidden?.includes("social") &&
     !b.hidden?.includes("social")
   )
-    add("Общение", 5, Number(a.social === b.social));
-  add("Курение и питомцы", 10, avg(tolerances));
+    add("Общение", weights.social, Number(a.social === b.social));
+  add("Курение и питомцы", weights.tolerance, avg(tolerances));
   return { score: total ? Math.round((100 * sum) / total) : null, breakdown };
 }

@@ -7,6 +7,8 @@ export interface BalanceEntry {
   shares?: number[] | null;
 }
 export function balance(members: string[], rows: BalanceEntry[]): Balance {
+  if (new Set(members).size !== members.length)
+    throw Error("Duplicate period member");
   const summary = members.map((uid) => ({
     uid,
     paid: 0,
@@ -25,7 +27,18 @@ export function balance(members: string[], rows: BalanceEntry[]): Balance {
       n = row.participants.length;
     if (!Number.isSafeInteger(amount) || amount < 0 || !n)
       throw Error("Invalid ledger entry");
+    if (new Set(row.participants).size !== n)
+      throw Error("Duplicate participant");
+    if (
+      row.shares &&
+      (row.shares.length !== n ||
+        row.shares.some((v) => !Number.isSafeInteger(v) || v < 0) ||
+        row.shares.reduce((s, v) => s + v, 0) !== amount)
+    )
+      throw Error("Invalid shares");
     if (row.payment) {
+      if (n !== 1 || row.participants[0] === row.owner || row.shares || !amount)
+        throw Error("Invalid payment");
       payer.settled += amount;
       member(row.participants[0]).settled -= amount;
       continue;
