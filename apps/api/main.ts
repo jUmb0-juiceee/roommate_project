@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { streams } from "./stream";
 
 import { NestFactory } from "@nestjs/core";
 import { Controller, Module, Get, All, Req, Res } from "@nestjs/common";
@@ -81,7 +82,10 @@ class Api {
     }
   }
 }
-@Module({ controllers: [Api], providers: [Jobs] })
+@Module({
+  controllers: [Api],
+  providers: [Jobs, { provide: "MessageStreams", useValue: streams }],
+})
 class App {}
 async function start() {
   const app = await NestFactory.create<

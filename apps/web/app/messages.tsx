@@ -105,99 +105,18 @@ function Thread({ id, me }: Data) {
   const [reply, respond] = useState<Data>(),
     [q, search] = useState("");
   const send = useAction();
-  const box = useRef<HTMLDivElement>(null),
-    anchor = useRef(0),
-    last = useRef(0);
-  const [rows, set] = useState<Data[]>([]),
-    [c, chat] = useState<Data>(),
-    [error, err] = useState(""),
-    [more, older] = useState(false);
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    if (anchor.current) {
-      el.scrollTop += el.scrollHeight - anchor.current;
-      anchor.current = 0;
-    } else if (
-      !last.current ||
-      el.scrollHeight - el.scrollTop - el.clientHeight < 240 ||
-      (rows.at(-1)?.uid === me.id && last.current !== rows.at(-1)?.id)
-    )
-      el.scrollTop = el.scrollHeight;
-    last.current = rows.at(-1)?.id || 0;
-  }, [rows, me.id]);
-  const oldest = useRef(0),
-    generation = useRef(0);
-  function merge(items: Data[], floor: number) {
-    set((prev) => {
-      const all = new Map(
-        prev.filter((x) => x.id > floor).map((x) => [x.id, x]),
-      );
-      for (const m of items)
-        if (m.id > floor && (all.get(m.id)?.sync_rev ?? -1) <= m.sync_rev)
-          all.set(m.id, m);
-      return [...all.values()].sort((a, b) => a.id - b.id);
-    });
-  }
-  useEffect(() => {
-    let stop = false,
-      pos = 0,
-      revision: number | undefined,
-      floor = -1,
-      delay = 3000,
-      timer: ReturnType<typeof setTimeout>;
-    async function poll() {
-      if (!document.hidden)
-        try {
-          const before = generation.current;
-          const r = await api(
-            "messages?id=" +
-              id +
-              (revision == null
-                ? ""
-                : "&since=" + revision + "&lowest=" + oldest.current),
-          );
-          if (stop) return;
-          if (floor !== -1 && floor !== r.chat.floor_id) {
-            revision = undefined;
-            oldest.current = 0;
-            set([]);
-            pos = 0;
-            floor = -1;
-            timer = setTimeout(poll, 0);
-            return;
-          }
-          floor = r.chat.floor_id;
-          chat(r.chat);
-          err("");
-          if (revision == null) {
-            older(r.rows.length === 40);
-            oldest.current = r.rows.length === 40 ? r.rows[0].id : 0;
-          }
-          if (r.rows.length) {
-            merge(r.rows, floor);
-            const end = Math.max(...r.rows.map((m: Data) => m.id));
-            if (end > pos) {
-              await api("messages/read", { id, pos: end });
-              pos = end;
-            }
-          }
-          if (before === generation.current) revision = r.revision;
-          delay = r.revision < r.chat.sync_rev ? 100 : 3000;
-        } catch (e) {
-          if (!stop) {
-            err(String(e));
-            delay = Math.min(delay * 2, 30000);
-          }
-        }
-      if (!stop) timer = setTimeout(poll, delay);
-    }
-    poll();
-    return () => {
-      stop = true;
-      clearTimeout(timer);
-    };
-  }, [id]);
+  const {
+    box,
+    anchor,
+    rows,
+    c,
+    error,
+    more,
+    older,
+    oldest,
+    generation,
+    merge,
+  } = useThread(id, me);
   if (error || !c) return <p>{error || "Загрузка…"}</p>;
   const other = c.a === me.id ? c.b : c.a;
   return (
@@ -406,4 +325,169 @@ export function Messages({ me, params }: Data) {
       />
     </>
   );
+}
+
+function useThread(id: string, me: Data) {
+  const box = useRef<HTMLDivElement>(null),
+    anchor = useRef(0),
+    last = useRef(0);
+  const [rows, set] = useState<Data[]>([]),
+    [c, chat] = useState<Data>(),
+    [error, err] = useState(""),
+    [more, older] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    if (anchor.current) {
+      el.scrollTop += el.scrollHeight - anchor.current;
+      anchor.current = 0;
+    } else if (
+      !last.current ||
+      el.scrollHeight - el.scrollTop - el.clientHeight < 240 ||
+      (rows.at(-1)?.uid === me.id && last.current !== rows.at(-1)?.id)
+    )
+      el.scrollTop = el.scrollHeight;
+    last.current = rows.at(-1)?.id || 0;
+  }, [rows, me.id]);
+  const oldest = useRef(0),
+    generation = useRef(0);
+  function merge(items: Data[], floor: number) {
+    set((prev) => {
+      const all = new Map(
+        prev.filter((x) => x.id > floor).map((x) => [x.id, x]),
+      );
+      for (const m of items)
+        if (m.id > floor && (all.get(m.id)?.sync_rev ?? -1) <= m.sync_rev)
+          all.set(m.id, m);
+      return [...all.values()].sort((a, b) => a.id - b.id);
+    });
+  }
+  useEffect(() => {
+    let stop = false,
+      pos = 0,
+      revision: number | undefined,
+      floor = -1,
+      delay = 3000,
+      timer: ReturnType<typeof setTimeout>;
+    const request = new AbortController();
+    let stream: EventSource | undefined,
+      reconnect: ReturnType<typeof setTimeout> | undefined,
+      connected = false,
+      busy = false,
+      pending = false,
+      backoff = 1000;
+    function wake() {
+      if (stop || document.hidden) return;
+      if (busy) {
+        pending = true;
+        return;
+      }
+      clearTimeout(timer);
+      void poll();
+    }
+    function connect() {
+      if (stop || !window.EventSource) return;
+      stream = new EventSource(
+        "/api/v1/messages/stream?id=" + encodeURIComponent(id),
+      );
+      stream.onmessage = (e) => {
+        if (e.data === "revoked") {
+          stop = true;
+          clearTimeout(timer);
+          request.abort();
+          stream?.close();
+          connected = false;
+          set([]);
+          err("Диалог недоступен");
+          return;
+        }
+        connected = true;
+        backoff = 1000;
+        wake();
+      };
+      stream.onerror = () => {
+        stream?.close();
+        connected = false;
+        if (stop) return;
+        reconnect = setTimeout(connect, backoff);
+        backoff = Math.min(backoff * 2, 30000);
+        wake();
+      };
+    }
+    async function poll() {
+      busy = true;
+      pending = false;
+      if (!document.hidden)
+        try {
+          const before = generation.current;
+          const r = await api(
+            "messages?id=" +
+              id +
+              (revision == null
+                ? ""
+                : "&since=" + revision + "&lowest=" + oldest.current),
+            undefined,
+            request.signal,
+          );
+          if (stop) return;
+          if (floor !== -1 && floor !== r.chat.floor_id) {
+            revision = undefined;
+            oldest.current = 0;
+            set([]);
+            pos = 0;
+            floor = -1;
+            busy = false;
+            timer = setTimeout(poll, 0);
+            return;
+          }
+          floor = r.chat.floor_id;
+          chat(r.chat);
+          err("");
+          if (revision == null) {
+            older(r.rows.length === 40);
+            oldest.current = r.rows.length === 40 ? r.rows[0].id : 0;
+          }
+          if (r.rows.length) {
+            merge(r.rows, floor);
+            const end = Math.max(...r.rows.map((m: Data) => m.id));
+            if (end > pos) {
+              await api("messages/read", { id, pos: end });
+              pos = end;
+            }
+          }
+          if (before === generation.current) revision = r.revision;
+          delay = r.revision < r.chat.sync_rev ? 100 : connected ? 20000 : 3000;
+        } catch (e) {
+          if (!stop) {
+            err(String(e));
+            delay = Math.min(delay * 2, 30000);
+          }
+        }
+      busy = false;
+      if (!stop) timer = setTimeout(poll, pending ? 0 : delay);
+    }
+    void poll();
+    connect();
+    document.addEventListener("visibilitychange", wake);
+    return () => {
+      document.removeEventListener("visibilitychange", wake);
+      request.abort();
+      stream?.close();
+      clearTimeout(reconnect);
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, [id]);
+  return {
+    box,
+    anchor,
+    rows,
+    c,
+    error,
+    more,
+    older,
+    oldest,
+    generation,
+    merge,
+  };
 }

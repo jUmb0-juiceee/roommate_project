@@ -42,7 +42,7 @@ route(
         sql`select m.id,m.body from reader r join message m on m.id=r.bookmark and m.cid=r.cid and m.id>r.floor_id where r.cid=${f.id} and r.uid=${u.id} and not removed`,
       );
       const rows = await query(
-        sql`select m.sync_rev,m.id,m.body,m.attachment,m.uid,a.name,m.created,m.edited,m.removed,case when not m.removed then (select jsonb_agg(jsonb_build_object('icon',icon,'mine',uid=${u.id})) from reaction where mid=m.id) end reactions,(select left(parent.body,160) from message parent where parent.id=m.reply and parent.cid=m.cid and parent.id>${c.floor_id}) quote from message m join account a on m.uid=a.id where m.cid=${f.id} and m.id>${c.floor_id}::int and ${delta ? sql`m.sync_rev>${f.since}::int and m.id>=${f.lowest ?? 0}::int order by m.sync_rev` : sql`m.id>${f.after ?? 0}::int and m.id<${f.before ?? 2147483647}::int order by m.id ${f.after ? sql`asc` : sql`desc`}`} limit 40`,
+        sql`with batch as materialized (select m.* from message m where m.cid=${f.id} and m.id>${c.floor_id}::int and ${delta ? sql`m.sync_rev>${f.since}::int and m.id>=${f.lowest ?? 0}::int order by m.sync_rev` : sql`m.id>${f.after ?? 0}::int and m.id<${f.before ?? 2147483647}::int order by m.id ${f.after ? sql`asc` : sql`desc`}`} limit 40) select m.sync_rev,m.id,m.body,m.attachment,m.uid,a.name,m.created,m.edited,m.removed,case when not m.removed then (select jsonb_agg(jsonb_build_object('icon',icon,'mine',uid=${u.id})) from reaction where mid=m.id) end reactions,(select left(parent.body,160) from message parent where parent.id=m.reply and parent.cid=m.cid and parent.id>${c.floor_id}) quote from batch m join account a on m.uid=a.id order by ${delta ? sql`m.sync_rev` : f.after ? sql`m.id` : sql`m.id desc`}`,
       );
       return {
         chat: c,

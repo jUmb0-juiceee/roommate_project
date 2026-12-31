@@ -65,6 +65,15 @@ export function docs(app: INestApplication) {
       responses: {
         200: {
           description: "OK",
+          ...(key === "GET messages/stream"
+            ? {
+                content: {
+                  "text/event-stream": {
+                    schema: { type: "string", example: "data: sync" },
+                  },
+                },
+              }
+            : {}),
           ...(responses[key]
             ? { content: json(z.toJSONSchema(responses[key])) }
             : {}),

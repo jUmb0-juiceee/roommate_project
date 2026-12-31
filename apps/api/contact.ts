@@ -31,7 +31,7 @@ export async function closePair(a: string, b: string) {
     sql`delete from interest where src in (${a},${b}) and dst in (${a},${b})`,
   );
 }
-const permitted = (uid: string) =>
+export const permitted = (uid: string | ReturnType<typeof sql>) =>
   sql`not exists(select from reader other join barriers b on b.dst=other.uid and b.src=${uid} where other.cid=c.id)`;
 export const chats = (uid: string) =>
   sql`select c.id,c.sync_rev,kind,closed,a,b,r.pos,r.floor_id,r.archived,r.muted,r.pinned,(select name from account where id=case when a=${uid} then b else a end) name from chat c join reader r on c.id=r.cid where r.uid=${uid} and ${permitted(uid)}`;

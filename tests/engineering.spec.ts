@@ -163,3 +163,56 @@ test("transaction rollback compensation, exclusion and reminder replay", async (
     ),
   ).toHaveLength(1);
 });
+
+test("stream revalidates chat and session and never sends content", async ({
+  page: a,
+  browser,
+}) => {
+  const b = await browser.newPage(),
+    stranger = await browser.newPage();
+  const x = await user(a, "Кира"),
+    y = await user(b, "Макс");
+  await user(stranger, "Нина");
+  await ok(a.request, "interests", { id: y, action: "like" });
+  const { id } = await ok(b.request, "interests", { id: x, action: "like" });
+  const origin =
+    process.env.SECOND_API === "1"
+      ? "http://127.0.0.1:4001"
+      : "http://127.0.0.1:4000";
+  const path = origin + "/api/v1/messages/stream?id=" + id;
+  expect((await stranger.request.get(path, { timeout: 5000 })).status()).toBe(
+    404,
+  );
+  const cookie = (await a.context().cookies()).find((c) => c.name === "rm")!;
+  const response = await fetch(path, {
+    headers: { cookie: "rm=" + cookie.value },
+    signal: AbortSignal.timeout(20000),
+  });
+  expect(response.headers.get("content-type")).toContain("text/event-stream");
+  const stream = response
+    .body!.pipeThrough(new TextDecoderStream())
+    .getReader();
+  let buffer = "";
+  async function event() {
+    while (!buffer.includes("data: ")) {
+      const { value, done } = await stream.read();
+      if (done) throw Error("Disconnected");
+      buffer += value;
+    }
+    const data = buffer.split("data: ")[1].split("\n")[0];
+    buffer = "";
+    return data;
+  }
+  try {
+    expect(await event()).toBe("sync");
+    await ok(b.request, "messages/send", { id, body: "Приватный текст" });
+    expect(await event()).toBe("sync");
+    await ok(b.request, "block", { id: x });
+    expect(await event()).toBe("revoked");
+    expect((await a.request.get(path, { timeout: 5000 })).ok()).toBe(false);
+  } finally {
+    await stream.cancel();
+    await b.close();
+    await stranger.close();
+  }
+});
