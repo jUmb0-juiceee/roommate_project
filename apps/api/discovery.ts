@@ -1,3 +1,4 @@
+import { budgetWindow } from "./ranking";
 import { z } from "zod";
 import { page, id } from "./routes";
 import { one, sql, query, check, Row } from "./db";
@@ -104,8 +105,34 @@ export async function searchPeople(f: Filter, uid: string) {
   const assess = team ? assessThird(team) : null;
   let rows: Ranked[] = [],
     after = "";
+  // Probe a narrow interval first. It is safe to stop only after proving that
+  // no unseen profile could tie the last row, including rounding up at .5.
+  let probe =
+    !team && f.scope === "all" && !f.id && !f.sort && limit <= 500
+      ? budgetWindow(a.budget, 99)
+      : null;
+  if (
+    probe &&
+    (((f.min ?? 0) >= probe.low && (f.max ?? 10000000) <= probe.high) ||
+      (f.min ?? 0) > probe.high ||
+      (f.max ?? 10000000) < probe.low)
+  )
+    probe = null;
+  if (probe) {
+    const { drift } = await one<{ drift: boolean }>(
+      sql`select exists(select from account where city=${a.city} and state='Активна' and status='active' and (profile->>'budget') is distinct from budget::text) drift`,
+    );
+    if (drift) probe = null;
+  }
+  let scan = f;
+  const restrict = (range: NonNullable<typeof probe>) => ({
+    ...f,
+    min: Math.max(f.min ?? 0, range.low),
+    max: Math.min(f.max ?? 10000000, range.high),
+  });
+  if (probe) scan = restrict(probe);
   for (;;) {
-    const batch = await candidates(f, uid, a, team, after);
+    const batch = await candidates(scan, uid, a, team, after);
     const grouped = await pairs(
       batch.filter((x) => x.grouped).map((x) => x.id),
       uid,
@@ -149,6 +176,18 @@ export async function searchPeople(f: Filter, uid: string) {
         a.item.id.localeCompare(b.item.id),
     );
     rows = rows.slice(0, limit);
+    if (probe) {
+      probe = null;
+      const cutoff = rows.length === limit ? rows[limit - 1].score : 0;
+      if (cutoff < 99) {
+        const range = budgetWindow(a.budget, cutoff);
+        scan = range ? restrict(range) : f;
+        // Restart in the wider interval with the same stable cursor semantics.
+        rows = [];
+        after = "";
+        continue;
+      }
+    }
     if (batch.length < batchSize) break;
     after = batch[batch.length - 1].id;
   }

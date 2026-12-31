@@ -315,3 +315,28 @@ test("runtime separates demo, load, test and production databases", () => {
   ])
     expect(() => configuration({ ...prod, ...values })).toThrow();
 });
+
+import { budgetWindow } from "../apps/api/ranking";
+test("budget pruning retains all ties even with ideal other dimensions", () => {
+  for (const a of [1, 100, 20001, 10000000]) {
+    for (let score = 80; score <= 100; score++) {
+      const window = budgetWindow(a, score);
+      for (const b of [
+        a,
+        1,
+        10000000,
+        ...(window
+          ? [window.low - 1, window.low, window.high, window.high + 1]
+          : []),
+      ]) {
+        if (b < 1 || !window) continue;
+        const best = Math.round(
+          ((85 + (20 * Math.min(a, b)) / Math.max(a, b)) * 100) / 105,
+        );
+        if (best >= score)
+          expect(b >= window.low && b <= window.high).toBe(true);
+      }
+    }
+  }
+  expect(budgetWindow(30000, 70)).toBeNull();
+});
