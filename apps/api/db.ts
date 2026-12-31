@@ -10,11 +10,11 @@ export function query<T = Row>(s: Prisma.Sql) {
   queryCount++;
   return (local.getStore() ?? db).$queryRaw<T[]>(s);
 }
-export async function first(s: Prisma.Sql) {
-  return (await query(s))[0];
+export async function first<T = Row>(s: Prisma.Sql) {
+  return (await query<T>(s))[0];
 }
-export async function one(s: Prisma.Sql) {
-  return (await first(s)) ?? fail("Запись недоступна", 404);
+export async function one<T = Row>(s: Prisma.Sql) {
+  return (await first<T>(s)) ?? fail("Запись недоступна", 404);
 }
 export function fail(message = "Действие недоступно", status = 409): never {
   throw new HttpException(message, status);

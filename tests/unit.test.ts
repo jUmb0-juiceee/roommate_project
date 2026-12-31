@@ -266,7 +266,7 @@ test("proportional deposit returns conserve each contribution to the last cent",
   expect(paid).toEqual(start);
 });
 
-import { balance } from "../apps/api/workspace";
+import { balance } from "../apps/api/balance";
 test("deterministic weighted and uneven settlements conserve every cent", () => {
   const members = ["a", "b", "c"];
   let seed = 42;

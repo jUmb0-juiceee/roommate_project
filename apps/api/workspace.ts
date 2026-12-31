@@ -1,5 +1,6 @@
+import { periodBalance } from "./periods";
 import { z } from "zod";
-import { query, check, sql, one, notify, Row, first } from "./db";
+import { query, check, sql, one, notify, first } from "./db";
 import { route, id, empty, page } from "./routes";
 import { membership, roster } from "./groups";
 import { enabled } from "./social";
@@ -258,54 +259,6 @@ route(
     await log(r.id, u.id, d.action, members);
   },
 );
-export function balance(members: string[], rows: Row[]) {
-  const summary = members.map((uid) => ({
-    uid,
-    paid: 0,
-    share: 0,
-    net: 0,
-    settled: 0,
-  }));
-  for (const row of rows) {
-    const payer = summary.find((x) => x.uid === row.owner)!;
-    const amount = Number(row.amount),
-      n = row.participants.length;
-    if (row.payment) {
-      payer.settled += amount;
-      summary.find((x) => x.uid === row.participants[0])!.settled -= amount;
-      continue;
-    }
-    payer.paid += amount;
-    for (const [i, uid] of row.participants.entries())
-      summary.find((x) => x.uid === uid)!.share +=
-        row.shares?.[i] ?? Math.floor(amount / n) + Number(i < amount % n);
-  }
-  for (const s of summary) s.net = s.paid - s.share + s.settled;
-  const pending = summary.map((x) => ({ ...x })),
-    transfers = [];
-  for (const a of pending)
-    for (const b of pending)
-      if (a.net < 0 && b.net > 0) {
-        const amount = Math.min(-a.net, b.net);
-        transfers.push({ from: a.uid, to: b.uid, amount });
-        a.net += amount;
-        b.net -= amount;
-      }
-  return { summary, transfers };
-}
-export async function periodBalance(
-  gid: string,
-  epoch: number,
-  members: string[],
-) {
-  // Aggregate per payer and beneficiary, rounding each individual receipt first.
-  const rows =
-    await query(sql`select w.owner,array[p.uid] participants,sum(coalesce(w.shares[p.i::int],w.amount/cardinality(w.participants)+(p.i<=w.amount%cardinality(w.participants))::int))::bigint amount,false payment
- from work_item w cross join lateral unnest(w.participants) with ordinality p(uid,i)
- where w.gid=${gid} and w.epoch=${epoch}::int and w.kind='Расходы' and w.state='Открыто' group by w.owner,p.uid
- union all select sender,array[recipient],sum(amount)::bigint,true from repayment r join tenure t on t.id=r.period where t.gid=${gid} and t.epoch=${epoch}::int and state='Получено' group by sender,recipient`);
-  return balance(members, rows);
-}
 route("GET balance", empty, async (_, u) => {
   const { g, members } = await context(u.id, "Расходы");
   return periodBalance(g.id, g.epoch, members);
