@@ -1,6 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
+  readdirSync,
+  existsSync,
   mkdirSync,
   readFileSync,
   openSync,
@@ -62,7 +64,7 @@ const stamp = () =>
   new Date().toISOString().replace(/[-:.]/g, "") +
   "-" +
   randomUUID().slice(0, 8);
-const source = "room_demo";
+
 const tables = [
   "account",
   "listing",
@@ -101,13 +103,31 @@ async function digest(file) {
   for await (const chunk of createReadStream(file)) hash.update(chunk);
   return hash.digest("hex");
 }
-const [action, folder] = process.argv.slice(2);
+const [action, folder, extra] = process.argv.slice(2);
+const valid = /^\d{8}T\d{9}Z-[a-f0-9]{8}$/;
+if (action === "list") {
+  if (existsSync(".local-backups"))
+    for (const d of readdirSync(".local-backups", { withFileTypes: true }))
+      if (
+        d.isDirectory() &&
+        valid.test(d.name) &&
+        existsSync(join(".local-backups", d.name, "manifest.json"))
+      )
+        console.log(d.name);
+  process.exit(0);
+}
 const save = action === "backup";
+const source = save && folder ? folder : "room_demo";
+const isolated = source !== "room_demo";
 if (
-  !save &&
-  (action !== "restore" || !/^\d{8}T\d{9}Z-[a-f0-9]{8}$/.test(folder))
+  extra ||
+  (isolated && !/^room_recovery_[a-f0-9]{16}$/.test(source)) ||
+  (!save &&
+    (!["restore", "verify", "inspect"].includes(action) || !valid.test(folder)))
 )
-  throw Error("backup | restore <snapshot-id>");
+  throw Error(
+    "backup [room_recovery_…] | list | inspect/verify/restore <snapshot-id>",
+  );
 const key = save ? stamp() : folder;
 const root = join(".local-backups", key),
   dump = join(root, "database.dump"),
@@ -115,22 +135,31 @@ const root = join(".local-backups", key),
   meta = join(root, "manifest.json");
 if (save) {
   if (
-    docker(["compose", "ps", "--status", "running", "-q", "api"]) ||
+    (!isolated &&
+      docker(["compose", "ps", "--status", "running", "-q", "api"])) ||
     select(
       source,
       "select count(*) from pg_stat_activity where datname=current_database() and pid<>pg_backend_pid() and backend_type='client backend'",
     ) !== "0"
   )
-    throw Error("Stop demo writers first");
-  const container = docker(["compose", "ps", "-aq", "api"]);
+    throw Error("Stop database writers first");
+  const container = isolated ? source : docker(["compose", "ps", "-aq", "api"]);
   if (!container) throw Error("Expected stopped Compose API container");
-  const volume = docker([
-    "inspect",
-    "--format",
-    '{{range .Mounts}}{{if eq .Destination "/app/media"}}{{.Name}}{{end}}{{end}}',
-    container,
-  ]);
+  const volume = isolated
+    ? source + "_media"
+    : docker([
+        "inspect",
+        "--format",
+        '{{range .Mounts}}{{if eq .Destination "/app/media"}}{{.Name}}{{end}}{{end}}',
+        container,
+      ]);
   if (!volume?.endsWith("_media")) throw Error("Unexpected media mount");
+  docker(["volume", "inspect", "--format", "{{.Name}}", volume]);
+  if (docker(["ps", "-q", "--filter", "volume=" + volume]))
+    throw Error("Stop media writers first");
+  const revision = spawnSync("git", ["rev-parse", "HEAD"], {
+    encoding: "utf8",
+  }).stdout?.trim();
   mkdirSync(root, { mode: 0o700, recursive: true });
   const rows = fingerprint(source),
     files = manifest(volume);
@@ -164,6 +193,9 @@ if (save) {
     meta,
     JSON.stringify(
       {
+        source,
+        revision,
+        version: "0.7",
         created: new Date().toISOString(),
         schema,
         rows,
@@ -179,11 +211,28 @@ if (save) {
   console.log(key);
 } else {
   const saved = JSON.parse(readFileSync(meta, "utf8"));
+  if (action === "inspect") {
+    console.log(
+      JSON.stringify({
+        version: saved.version,
+        revision: saved.revision,
+        created: saved.created,
+        migrations: saved.schema.split("\n").length,
+        tables: saved.rows.split("\n").length,
+        files: saved.files.split("\n").filter(Boolean).length,
+      }),
+    );
+    process.exit(0);
+  }
   if (
     saved.dbHash !== (await digest(dump)) ||
     saved.mediaHash !== (await digest(tar))
   )
     throw Error("Checksum mismatch");
+  if (action === "verify") {
+    console.log("Checksums OK");
+    process.exit(0);
+  }
   const name = "room_recovery_" + randomUUID().replaceAll("-", "").slice(0, 16),
     volume = name + "_media";
   docker(pg("createdb", "-U", "room", name));
@@ -224,8 +273,8 @@ if (save) {
   )
     throw Error("Restored data mismatch");
   const ids = select(name, "select id from asset").split("\n").filter(Boolean);
-  if (ids.some((id) => !files.includes("./" + id)))
-    throw Error("Missing asset");
+  const paths = new Set(files.split("\n").map((line) => line.slice(66)));
+  if (ids.some((id) => !paths.has("./" + id))) throw Error("Missing asset");
   console.log(
     JSON.stringify({
       name,
