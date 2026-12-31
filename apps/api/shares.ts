@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { route, id, byId } from "./routes";
 import { one, query, sql, check, first } from "./db";
-import { saved, changedAllocation } from "./catalog";
+import { saved, changedAllocation } from "./shortlist";
 import { roster } from "./groups";
 import { cost } from "./cost";
 async function context(sid: string, uid: string) {

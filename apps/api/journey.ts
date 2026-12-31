@@ -5,22 +5,19 @@ import { query, check, one, sql, notify, Row } from "./db";
 import { summary, membership, roster } from "./groups";
 import { readers, allowed } from "./contact";
 import { text } from "../../packages/contracts";
-import { plans } from "./catalog";
+import { plans } from "./catalog-read";
 import { cost, housingConflicts } from "./cost";
-const pending = "Согласование",
-  sent = "Отправлена",
-  open = "Обсуждение",
-  proposed = "Предложено время",
-  confirmed = "Просмотр подтверждён",
-  viewed = "Посмотрели";
-const terminal = [
-  "Отозвана",
-  "Отклонена",
-  "Отмена",
-  "Заселились",
-  "Без сделки",
-  "Расхождение ответов",
-];
+import {
+  pending,
+  sent,
+  open,
+  proposed,
+  confirmed,
+  viewed,
+  terminal,
+  actions,
+  available,
+} from "./viewing-policy";
 async function eligibility(
   l: Row,
   people: Row[],
@@ -122,48 +119,6 @@ route(
 );
 const access = (uid: string) =>
   sql`((r.submitted and l.owner=${uid}) or (${uid}=any(r.participants) and (r.gid is null or exists(select from member m where m.gid=r.gid and m.uid=${uid}))))`;
-const actions = [
-  "Согласовать",
-  "Отозвать",
-  "Обсудить",
-  "Отклонить",
-  "Предложить время",
-  "Подтвердить",
-  "Перенести",
-  "Отменить",
-  "Посмотрели",
-  "Заселились",
-  "Без сделки",
-] as const;
-function available(r: Row, uid: string) {
-  if (r.done) return [];
-  const owner = uid === r.owner,
-    initiator = uid === r.uid,
-    approved = r.approvals.includes(uid),
-    canSuggest = owner || initiator;
-  const list: string[] = [];
-  if (!owner && [pending, sent, open, proposed].includes(r.state))
-    list.push("Отозвать");
-  if (!r.live && ![confirmed, viewed].includes(r.state)) return list;
-  if (r.state === pending && !owner && !approved) list.push("Согласовать");
-  if (r.state === sent && owner) list.push("Обсудить", "Отклонить");
-  if (r.state === open && canSuggest) list.push("Предложить время");
-  if (r.state === proposed) {
-    if (
-      (!approved || (r.proposals?.length > 1 && r.proposer !== uid)) &&
-      r.slot.getTime() > Date.now()
-    )
-      list.push("Подтвердить");
-    list.push("Перенести");
-  }
-  if (r.state === confirmed) {
-    if (!approved && r.slot.getTime() <= Date.now()) list.push("Посмотрели");
-    list.push("Отменить");
-    if (!r.approvals.length && r.live) list.push("Перенести");
-  }
-  if (r.state === viewed && !approved) list.push("Заселились", "Без сделки");
-  return list;
-}
 route(
   "GET applications",
   z.strictObject({
