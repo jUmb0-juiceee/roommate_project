@@ -164,8 +164,9 @@ test("transaction rollback compensation, exclusion and reminder replay", async (
     await query(sql`select id from notice where body=${receipt}`),
   ).toHaveLength(0);
   await atomic(async () => {
+    // The periodic worker may already be running. Wait for it before testing contention.
     const lock = await one(
-      sql`select pg_try_advisory_xact_lock(760006) acquired`,
+      sql`select true acquired from pg_advisory_xact_lock(760006)`,
     );
     expect(lock.acquired).toBe(true);
     expect(await maintain()).toBe(false);

@@ -103,7 +103,21 @@ test("registration funnel guards, environment and exclusive deadline", async ({
     );
     expect(await count()).toEqual(initial.map((v, i) => v + Number(i < 2)));
     expect(initial.length).toBe(enabled ? 5 : 0);
+    if (enabled) {
+      const add = async (name: string, hour: number, environment = "test") =>
+        query(sql`insert into product_event(actor,name,operation,version,environment,occurred)
+       select id,${name},gen_random_uuid(),1,${environment},'2001-01-01 00:00Z'::timestamptz+${hour}::int*interval '1 hour' from product_actor where uid=${uid}`);
+      await add("interest_sent", 0);
+      await add("mutual_match_created", 3);
+      await add("message_sent", 4);
+      await add("interest_sent", 2, "demo");
+      expect(await count()).toEqual(initial.map((v, i) => v + Number(i < 2)));
+      await add("interest_sent", 2);
+      await add("message_sent", 5);
+      expect(await count()).toEqual(initial.map((v) => v + 1));
+    }
   } finally {
     await ok(page.request, "privacy/analytics", { optOut: true });
+    expect(await count()).toEqual(initial);
   }
 });
