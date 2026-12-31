@@ -121,16 +121,21 @@ async function run() {
       ["balance", 2, {}],
     );
   }
-  if (mode === "large")
+  const reference =
+    mode === "reference" ? await import("../tests/reference/discovery") : null;
+  if (mode === "large" || reference)
     cases.splice(0, cases.length, [
       "people",
-      1,
+      number("WHO", 1, profiles),
       { max: String(20000 + profiles) },
     ]);
-  const failures: Record<string, number> = {};
-  const replicas = new Set<string>();
+  const { population } = await one<{ population: number }>(
+    sql`select count(*)::int population from account`,
+  );
   try {
     for (const [path, who, params] of cases) {
+      const failures: Record<string, number> = {};
+      const replicas = new Set<string>();
       const route = routes.get("GET " + path)!,
         data = route.schema.parse(params),
         uid = id(who);
@@ -139,6 +144,8 @@ async function run() {
           sql`insert into session(token,uid,expires) values(${hash},${uid},now()+interval '10 minutes') on conflict(token) do update set uid=excluded.uid`,
         );
       const call = async () => {
+        if (reference)
+          return reference.searchPeople(reference.filters.parse(params), uid);
         if (!http) return route.run(data, { id: uid }, null!, null!);
         const res = await fetch(
           "http://127.0.0.1:" +
@@ -208,6 +215,7 @@ async function run() {
             path,
             who,
             profiles,
+            population,
             seed,
             n,
             c,

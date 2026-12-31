@@ -8,6 +8,12 @@ const browser = await chromium.launch({
 try {
   for (const [login, path, selector] of [
     ["anna", "/people?scope=in", "article"],
+    ["max", "/people", "h1"],
+    ["ira", "/people", "h1"],
+    ["intro2", "/messages", "h1"],
+    ["pair2", "/group", "h1"],
+    ["flat2", "/group", "h1"],
+    ["flat3", "/group", "h1"],
     ["owner", "/listings", "article"],
     ["team", "/group", "article"],
     ["admin", "/admin", "summary"],
@@ -54,7 +60,7 @@ try {
     }
     if (["intro", "pair", "home"].includes(login))
       await page.screenshot({
-        path: "docs/screens/v03-" + login + ".png",
+        path: "test-results/demo/v03-" + login + ".png",
         fullPage: true,
       });
     if (login === "pair") {
@@ -64,7 +70,7 @@ try {
       await conditions.click();
       await conditions
         .locator("..")
-        .screenshot({ path: "docs/screens/v05-card.png" });
+        .screenshot({ path: "test-results/demo/v05-card.png" });
       await conditions.click();
       const summary = page
         .getByText("Предложить свои доли", { exact: true })
@@ -104,7 +110,7 @@ try {
         await page.getByLabel("Расчёт при выезде").selectOption({ index: 1 });
         await settlement
           .locator("..")
-          .screenshot({ path: "docs/screens/v05-bond.png" });
+          .screenshot({ path: "test-results/demo/v05-bond.png" });
         await settlement.click();
         await page.getByText("Бюджет на месяц", { exact: true }).click();
         await expect(page.getByText(/Учтено .*моя доля/)).toBeVisible();
@@ -120,7 +126,7 @@ try {
       ).toBeLessThanOrEqual(mobile ? 375 : 1440);
       await periods
         .locator("..")
-        .screenshot({ path: "docs/screens/v04-" + login + ".png" });
+        .screenshot({ path: "test-results/demo/v04-" + login + ".png" });
       if (!mobile) {
         await page
           .getByText("Групповые подписки на жильё", { exact: true })
