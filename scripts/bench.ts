@@ -82,7 +82,7 @@ async function run() {
     process.env.APP_ENV !== "test" ||
     url.hostname !== "127.0.0.1" ||
     url.pathname !== "/room_load06" ||
-    url.port !== "55432" ||
+    !["55432","55437"].includes(url.port) ||
     (await one(sql`select current_database() db`)).db !== "room_load06"
   )
     throw Error("Local load DB only");
