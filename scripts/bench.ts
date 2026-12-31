@@ -20,17 +20,22 @@ const seed = number("SEED", 42, 10000),
   expenses = number("EXPENSES", 1000, 100000),
   notices = number("NOTICES", 500, 10000);
 async function generate() {
-  if (
-    profiles < groups * 2 + 10 ||
-    (await one(sql`select exists(select from account) populated`)).populated
-  )
+  const extend = process.argv[2] === "extend";
+  const { existing, foreign_rows } = await one(
+    sql`select count(*)::int existing,count(*) filter(where email not like '%@synthetic.invalid')::int foreign_rows from account`,
+  );
+  if (foreign_rows || existing >= profiles || (extend && !existing))
+    throw Error("Check dataset");
+
+  if (profiles < groups * 2 + 10 || (!extend && existing > 0))
     throw Error("Need empty load DB and enough profiles");
   await db.$transaction(
     async (tx) => {
       const insert = (s: ReturnType<typeof sql>) => tx.$executeRaw(s);
       await insert(sql`insert into account(id,email,hash,name,state,city,budget,startdate,enddate,districts,profile,seen)
  select '00000000-0000-4000-8000-'||lpad(i::text,12,'0'),i||'@synthetic.invalid','disabled','Тест '||i,'Активна','Санкт-Петербург',price,'2030-01-01','2030-03-01',array['Невский'],${JSON.stringify(persona)}::jsonb||jsonb_build_object('name','Тест '||i,'budget',price,'noise',(1+k%3)::text,'clean',(1+k%2)::text,'pet',case when i%7=0 then 'Да' else 'Нет' end,'min',3+k%9,'bio',repeat('а',k%160)),timestamp '2026-01-01'+(k%100)*interval '1 minute'
- from (select i,20000+i price,(i*7919+${seed}::int)%100003 k from generate_series(1,${profiles}::int)i) p`);
+ from (select i,20000+i price,(i*7919+${seed}::int)%100003 k from generate_series(${existing + 1}::int,${profiles}::int)i) p`);
+      if (extend) return;
       await insert(
         sql`insert into chat(id,kind) select '10000000-0000-4000-8000-'||lpad(i::text,12,'0'),'Группа' from generate_series(1,${groups}::int)i`,
       );
@@ -81,7 +86,7 @@ async function run() {
     (await one(sql`select current_database() db`)).db !== "room_load06"
   )
     throw Error("Local load DB only");
-  if (process.argv[2] === "seed") return generate();
+  if (["seed", "extend"].includes(process.argv[2])) return generate();
   const http = process.argv[2] === "http",
     token = randomBytes(32).toString("hex"),
     hash = createHash("sha256").update(token).digest("hex");
@@ -100,6 +105,12 @@ async function run() {
     ["balance", 2, {}],
     ["groups", 2, {}],
   ];
+  if (process.argv[2] === "large")
+    cases.splice(0, cases.length, [
+      "people",
+      1,
+      { max: String(20000 + profiles) },
+    ]);
   for (const [path, who, params] of cases) {
     const route = routes.get("GET " + path)!,
       data = route.schema.parse(params),

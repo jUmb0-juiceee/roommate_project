@@ -4,7 +4,8 @@ import { one, sql, query, check, Row } from "./db";
 import { active } from "./contact";
 import { visibleExtras, money, text, Profile } from "../../packages/contracts";
 import { match } from "./matching";
-import { recruiting, fitsThird } from "./groups";
+import { recruiting } from "./groups";
+import { assessThird } from "./group-policy";
 export const filters = z.strictObject({
   page,
   scope: z.enum(["all", "in", "out", "skip", "saved", "groups"]).default("all"),
@@ -100,6 +101,7 @@ export async function searchPeople(f: Filter, uid: string) {
     team = await recruiting(uid),
     limit = 20 * (f.page + 1);
   if (f.scope === "groups") check(!team, "Группа уже сформирована");
+  const assess = team ? assessThird(team) : null;
   let rows: Ranked[] = [],
     after = "";
   for (;;) {
@@ -109,21 +111,29 @@ export async function searchPeople(f: Filter, uid: string) {
       uid,
     );
     for (const item of batch) {
-      const p = item.profile,
-        m = match(a, p);
-      if (!m || !extrasFit(f, p) || (team && !fitsThird(team, p))) continue;
+      const p = item.profile;
+      if (!extrasFit(f, p)) continue;
       let scores: number[] | undefined;
+      let score: number;
       if (item.grouped) {
         const group = grouped.get(item.id);
-        if (group?.length !== 2 || !fitsThird(group, a)) continue;
-        scores = group.map((x) => match(x.profile, a)?.score ?? 0);
-        m.score = Math.min(...scores);
+        if (group?.length !== 2) continue;
+        const result = assessThird(group)(a);
+        if (!result) continue;
+        scores = result;
+        score = Math.min(...result);
+      } else if (assess) {
+        const result = assess(p);
+        if (!result) continue;
+        score = Math.min(...result);
+      } else {
+        const result = match(a, p);
+        if (!result) continue;
+        score = result.score ?? 0;
       }
-      if (team)
-        m.score = Math.min(...team.map((x) => match(x.profile, p)?.score ?? 0));
       rows.push({
         item,
-        score: m.score ?? 0,
+        score,
         seen: Date.parse(item.seen),
         scores,
       });
