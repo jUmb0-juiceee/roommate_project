@@ -26,12 +26,9 @@ async function run() {
     for (let i = 0; i < 6; i++) {
       const before = queryCount,
         t = performance.now();
-      const rows = (await r.run(
-        r.schema.parse({ page: 0 }),
-        { id: user },
-        null!,
-        null!,
-      )) as unknown[];
+      const rows = (await (
+        await r.prepare({ page: 0 })
+      )({ id: user }, null!, null!)) as unknown[];
       if (rows.length !== 20) throw Error("bad result");
       calls = queryCount - before;
       if (i) times.push(Math.round(performance.now() - t));

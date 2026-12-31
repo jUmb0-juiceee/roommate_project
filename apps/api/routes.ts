@@ -1,12 +1,14 @@
 import { z } from "zod";
 import type { Request, Response } from "express";
 import type { Row } from "./db";
+type Access = "public" | "user" | "staff" | "admin";
+type Handler = (u: Row, req: Request, res: Response) => Promise<unknown>;
 export const routes = new Map<
   string,
   {
     schema: z.ZodType;
-    run: (data: any, u: Row, req: Request, res: Response) => Promise<unknown>;
-    access: string;
+    prepare: (input: unknown) => Promise<Handler>;
+    access: Access;
   }
 >();
 export function route<T extends z.ZodType>(
@@ -18,9 +20,17 @@ export function route<T extends z.ZodType>(
     req: Request,
     res: Response,
   ) => Promise<unknown>,
-  access = "user",
+  access: Access = "user",
 ) {
-  routes.set(path, { schema, run, access });
+  if (routes.has(path)) throw Error("Duplicate route " + path);
+  routes.set(path, {
+    schema,
+    access,
+    async prepare(input) {
+      const data = await schema.parseAsync(input);
+      return (u, req, res) => run(data, u, req, res);
+    },
+  });
 }
 export const empty = z.strictObject({});
 export const id = z.string().uuid();

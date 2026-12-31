@@ -153,7 +153,7 @@ async function run() {
       const failures: Record<string, number> = {};
       const replicas = new Set<string>();
       const route = routes.get("GET " + path)!,
-        data = route.schema.parse(params),
+        handler = await route.prepare(params),
         uid = id(who);
       if (http)
         await query(
@@ -162,7 +162,7 @@ async function run() {
       const call = async () => {
         if (reference)
           return reference.searchPeople(reference.filters.parse(params), uid);
-        if (!http) return route.run(data, { id: uid }, null!, null!);
+        if (!http) return handler({ id: uid }, null!, null!);
         const res = await fetch(
           "http://127.0.0.1:" +
             (mode === "gateway"

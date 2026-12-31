@@ -1,9 +1,33 @@
+import { messageQuery, responseSchemas } from "../../../packages/contracts/api";
+import type { z } from "zod";
+async function readMessages(
+  input: z.output<typeof messageQuery>,
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(messageQuery.parse(input)))
+    params.set(key, String(value));
+  return responseSchemas["GET messages"].parse(
+    await api<unknown>("messages?" + params, undefined, signal),
+  );
+}
 import { useEffect, useState, useRef } from "react";
 import { Act, List, Data, api, flash } from "./ui";
 import { useAction, useData } from "./ui";
 import { Intro } from "./intro";
 import { Block, Report } from "./contact";
-function Composer({ id, reply, reset }: Data) {
+type Message = z.output<
+  (typeof responseSchemas)["GET messages"]
+>["rows"][number];
+function Composer({
+  id,
+  reply,
+  reset,
+}: {
+  id: string;
+  reply?: Message;
+  reset: () => void;
+}) {
   const draft = useData("draft?id=" + id);
   const nonce = useRef("");
   const [preview, image] = useState("");
@@ -102,7 +126,7 @@ function Composer({ id, reply, reset }: Data) {
   );
 }
 function Thread({ id, me }: Data) {
-  const [reply, respond] = useState<Data>(),
+  const [reply, respond] = useState<Message>(),
     [q, search] = useState("");
   const send = useAction();
   const {
@@ -174,9 +198,7 @@ function Thread({ id, me }: Data) {
         <button
           onClick={async () => {
             try {
-              const r = await api(
-                "messages?id=" + id + "&before=" + rows[0].id,
-              );
+              const r = await readMessages({ id, before: rows[0].id });
               anchor.current = box.current?.scrollHeight || 0;
               if (r.chat.floor_id !== c.floor_id) return;
               generation.current++;
@@ -213,7 +235,7 @@ function Thread({ id, me }: Data) {
                 " · прочитано"}
             </small>
             <p>{m.body}</p>
-            {m.reactions?.map((r: Data, i: number) => (
+            {m.reactions?.map((r, i) => (
               <span key={i}>{r.icon}</span>
             ))}
             {m.attachment && (
@@ -331,7 +353,7 @@ function useThread(id: string, me: Data) {
   const box = useRef<HTMLDivElement>(null),
     anchor = useRef(0),
     last = useRef(0);
-  const [rows, set] = useState<Data[]>([]),
+  const [rows, set] = useState<Message[]>([]),
     [c, chat] = useState<Data>(),
     [error, err] = useState(""),
     [more, older] = useState(false);
@@ -351,7 +373,7 @@ function useThread(id: string, me: Data) {
   }, [rows, me.id]);
   const oldest = useRef(0),
     generation = useRef(0);
-  function merge(items: Data[], floor: number) {
+  function merge(items: Message[], floor: number) {
     set((prev) => {
       const all = new Map(
         prev.filter((x) => x.id > floor).map((x) => [x.id, x]),
@@ -420,13 +442,13 @@ function useThread(id: string, me: Data) {
       if (!document.hidden)
         try {
           const before = generation.current;
-          const r = await api(
-            "messages?id=" +
-              id +
-              (revision == null
-                ? ""
-                : "&since=" + revision + "&lowest=" + oldest.current),
-            undefined,
+          const r = await readMessages(
+            {
+              id,
+              ...(revision == null
+                ? {}
+                : { since: revision, lowest: oldest.current }),
+            },
             request.signal,
           );
           if (stop) return;
@@ -449,7 +471,7 @@ function useThread(id: string, me: Data) {
           }
           if (r.rows.length) {
             merge(r.rows, floor);
-            const end = Math.max(...r.rows.map((m: Data) => m.id));
+            const end = Math.max(...r.rows.map((m) => m.id));
             if (end > pos) {
               await api("messages/read", { id, pos: end });
               pos = end;

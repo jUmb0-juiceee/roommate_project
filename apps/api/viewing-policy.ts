@@ -1,4 +1,14 @@
-import type { Row } from "./db";
+export interface ViewingState {
+  done: boolean;
+  owner: string;
+  uid: string;
+  approvals: string[];
+  live: boolean;
+  state: string;
+  proposer?: string | null;
+  proposals?: string[];
+  slot: Date | null;
+}
 export const pending = "Согласование",
   sent = "Отправлена",
   open = "Обсуждение",
@@ -26,7 +36,7 @@ export const actions = [
   "Заселились",
   "Без сделки",
 ] as const;
-export function available(r: Row, uid: string) {
+export function available(r: ViewingState, uid: string) {
   if (r.done) return [];
   const owner = uid === r.owner,
     initiator = uid === r.uid,
@@ -41,14 +51,16 @@ export function available(r: Row, uid: string) {
   if (r.state === open && canSuggest) list.push("Предложить время");
   if (r.state === proposed) {
     if (
-      (!approved || (r.proposals?.length > 1 && r.proposer !== uid)) &&
+      (!approved || ((r.proposals?.length ?? 0) > 1 && r.proposer !== uid)) &&
+      r.slot &&
       r.slot.getTime() > Date.now()
     )
       list.push("Подтвердить");
     list.push("Перенести");
   }
   if (r.state === confirmed) {
-    if (!approved && r.slot.getTime() <= Date.now()) list.push("Посмотрели");
+    if (!approved && r.slot && r.slot.getTime() <= Date.now())
+      list.push("Посмотрели");
     list.push("Отменить");
     if (!r.approvals.length && r.live) list.push("Перенести");
   }

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { route, page } from "./routes";
-import { query, sql, check, Row } from "./db";
+import { query, sql, check } from "./db";
 const names: Record<string, string> = {
   "auth/register": "Регистрация",
   "auth/login": "Вход",
@@ -19,10 +19,16 @@ const names: Record<string, string> = {
   agreement: "Договорённости",
   bookmarks: "Внешние ссылки",
 };
-export async function activity(path: string, u: Row, result: unknown) {
+export async function activity(
+  path: string,
+  u: { id?: string },
+  result: unknown,
+) {
   const name = names[path.slice(5)];
   if (!name) return;
-  const uid = path.startsWith("POST auth/") ? (result as Row).id : u.id;
+  const uid = path.startsWith("POST auth/")
+    ? z.object({ id: z.uuid() }).parse(result).id
+    : u.id;
   await query(sql`insert into activity(uid,action) values(${uid},${name})`);
 }
 route("GET activity", z.strictObject({ page }), async (f, u) =>
@@ -67,7 +73,7 @@ route(
     );
     const days =
       await query(sql`with cohort as (select uid,min(created)::date joined from activity where not demo and action='Регистрация' and uid is not null group by uid)
- select d,count(*)::int eligible,count(*) filter(where exists(select from activity a where a.uid=c.uid and a.created>=c.joined+d and a.created<c.joined+d+1))::int returned from cohort c cross join unnest(array[1,7,30]) d where c.joined+d<current_date group by d order by d`);
+ select d,count(*)::int eligible,count(*) filter(where exists(select from activity a where not a.demo and a.uid=c.uid and a.created>=c.joined+d and a.created<c.joined+d+1))::int returned from cohort c cross join unnest(array[1,7,30]) d where c.joined+d<current_date group by d order by d`);
     return { ...totals[0], days };
   },
   "admin",

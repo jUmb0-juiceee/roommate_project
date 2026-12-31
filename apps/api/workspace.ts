@@ -21,7 +21,7 @@ const date = z.iso.date();
 async function context(uid: string, k: string) {
   await enabled(k);
   const g = await membership(uid);
-  const members = (await roster(g.id)).map((p) => p.id as string);
+  const members = (await roster(g.id)).map((p) => p.id);
   return { g, members };
 }
 async function log(

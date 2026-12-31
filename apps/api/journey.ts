@@ -18,6 +18,7 @@ import {
   terminal,
   actions,
   available,
+  type ViewingState,
 } from "./viewing-policy";
 async function eligibility(
   l: Row,
@@ -86,7 +87,7 @@ route(
       sql`select id,owner,capacity,city,district,rent,kind,available::text,details,revision,(state='Опубликовано' and expires>now()) live from listing where id=${d.id}`,
     );
     const gid = d.group ? (await membership(u.id)).id : null;
-    const people = gid ? await roster(gid) : [{ id: u.id }];
+    const people = gid ? await roster(gid) : [{ id: u.id, profile: undefined }];
     check(!gid || people.length > 1, "Нужны минимум два участника");
     await eligibility(l, people, d.date, d.revision);
     const estimate = cost(
@@ -128,8 +129,9 @@ route(
     scope: z.enum(["in", "out"]).optional(),
   }),
   async (f, u) => {
-    const rows =
-      await query(sql`select (select body from request_note where rid=r.id and uid=${u.id}) private_note,r.proposals,r.proposer,r.preferences->${u.id}::text mine,r.id,r.uid,r.gid,r.version,r.state,r.slot,r.details,r.cid,r.done,r.approvals,cardinality(r.negative) negatives,array(select item from visit_check where uid=${u.id} and rid=r.id) checks,r.participants,l.owner,l.title,(l.state='Опубликовано' and l.expires>now() and l.revision=r.revision) live from request r join listing l on l.id=r.lid where ${access(u.id)}
+    const rows = await query<
+      ViewingState & { id: string; participants: string[] }
+    >(sql`select (select body from request_note where rid=r.id and uid=${u.id}) private_note,r.proposals,r.proposer,r.preferences->${u.id}::text mine,r.id,r.uid,r.gid,r.version,r.state,r.slot,r.details,r.cid,r.done,r.approvals,cardinality(r.negative) negatives,array(select item from visit_check where uid=${u.id} and rid=r.id) checks,r.participants,l.owner,l.title,(l.state='Опубликовано' and l.expires>now() and l.revision=r.revision) live from request r join listing l on l.id=r.lid where ${access(u.id)}
  ${f.id ? sql`and r.id=${f.id}` : sql``}${f.scope ? sql`and (l.owner=${u.id})=${f.scope === "in"}` : sql``}
  order by (select max(id) from event where rid=r.id) desc,r.id limit 20 offset ${f.page * 20}`);
     return Promise.all(
@@ -159,7 +161,7 @@ route(
     reason: text.optional(),
   }),
   async (d, u) => {
-    const r = await one(
+    const r = await one<Row & ViewingState & { proposals: string[] }>(
       sql`select r.*,l.owner,l.rent,l.kind,l.city,l.district,l.capacity,l.available::text,l.details conditions,l.revision currentrevision,(l.state='Опубликовано' and l.expires>now() and l.revision=r.revision) live from request r join listing l on l.id=r.lid where r.id=${d.id} and ${access(u.id)} for update`,
     );
     const fingerprint = createHash("sha256")
@@ -250,7 +252,10 @@ route(
         state = proposed;
         break;
       case "Подтвердить":
-        check(slot.getTime() > Date.now(), "Время прошло, предложите другое");
+        check(
+          slot && slot.getTime() > Date.now(),
+          "Время прошло, предложите другое",
+        );
         if (proposals.length > 1) {
           check(
             d.choices &&

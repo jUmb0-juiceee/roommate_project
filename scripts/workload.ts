@@ -62,7 +62,7 @@ async function run() {
     const route = routes.get(
       "GET " + (name === "parallel" ? "listings" : name),
     );
-    const data = route?.schema.parse(input);
+    const handler = await route?.prepare(input);
     const times = [];
     let calls = 0;
     for (let i = 0; i < 11; i++) {
@@ -74,7 +74,7 @@ async function run() {
         const rows = await Promise.all(
           accounts
             .slice(0, name === "parallel" ? 5 : 1)
-            .map((a) => route!.run(data, a, null!, null!)),
+            .map((a) => handler!(a, null!, null!)),
         );
         if (rows.some((x) => Array.isArray(x) && !x.length))
           throw Error("Empty " + name);

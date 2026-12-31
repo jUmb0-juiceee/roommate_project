@@ -16,10 +16,19 @@ import { collectDeleted } from "./media";
 import { maintain } from "./maintenance";
 import { route, empty, routes } from "./routes";
 import { db, queryCount } from "./db";
-export const sessionHash = (req: Request) =>
-  createHash("sha256")
-    .update(req.headers.cookie?.match(/(?:^|; *)rm=([a-f0-9]{64})/)?.[1] || "")
+export function sessionHash(req: Pick<Request, "headers">) {
+  const candidates = (req.headers.cookie ?? "")
+    .split(";")
+    .map((c) => c.trim())
+    .filter((c) => /^rm(?:\s*=|$)/.test(c));
+  const value =
+    candidates.length === 1
+      ? /^rm=([a-f0-9]{64})$/.exec(candidates[0])?.[1]
+      : undefined;
+  return createHash("sha256")
+    .update(value ?? "")
     .digest("hex");
+}
 const instance = process.env.INSTANCE_ID ?? "local";
 const stats = {
   requests: 0,

@@ -2,42 +2,8 @@ import { SwaggerModule, DocumentBuilder } from "@nestjs/swagger";
 import type { INestApplication } from "@nestjs/common";
 import { z } from "zod";
 import { routes } from "./routes";
-import { balanceResponse, apiFailure } from "../../packages/contracts/api";
-const responses: Record<string, z.ZodType> = {
-  "GET balance": balanceResponse,
-  "POST repayment": z.object({ id: z.uuid() }),
-  "POST auth/login": z.object({ id: z.uuid() }),
-  "POST auth/register": z.object({ id: z.uuid() }),
-  "GET periods": z.array(
-    z.object({
-      id: z.uuid(),
-      gid: z.uuid(),
-      started: z.iso.datetime(),
-      ended: z.iso.datetime().nullable(),
-      epoch: z.number().int(),
-      members: z.array(
-        z.object({ id: z.uuid(), name: z.string(), unavailable: z.boolean() }),
-      ),
-    }),
-  ),
-  "GET messages": z.object({
-    chat: z.looseObject({
-      id: z.uuid(),
-      floor_id: z.number().int(),
-      sync_rev: z.number().int(),
-      closed: z.boolean(),
-    }),
-    revision: z.number().int(),
-    rows: z.array(
-      z.looseObject({
-        id: z.number().int(),
-        body: z.string(),
-        removed: z.boolean(),
-        sync_rev: z.number().int(),
-      }),
-    ),
-  }),
-};
+import { responseSchemas, apiFailure } from "../../packages/contracts/api";
+const responses: Record<string, z.ZodType> = responseSchemas;
 const json = (schema: unknown) => ({ "application/json": { schema } });
 export function docs(app: INestApplication) {
   const doc = new DocumentBuilder()

@@ -21,6 +21,8 @@ services:
       DATABASE_URL: postgresql://room:localdemo@postgres:5432/room_demo
       ORIGIN: http://127.0.0.1:3000
       DEMO_MODE: ${DEMO_MODE:-false}
+      PRODUCT_ANALYTICS: ${PRODUCT_ANALYTICS:-false}
+      ANALYTICS_RETENTION_DAYS: ${ANALYTICS_RETENTION_DAYS:-90}
       CONTAINER: "true"
     volumes: [media:/app/media]
     command: ["sh","-c","pnpm migrate && exec node dist/apps/api/main.js"]

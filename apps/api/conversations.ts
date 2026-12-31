@@ -1,3 +1,4 @@
+import { cursor, messageQuery } from "../../packages/contracts/api";
 import { track } from "./analytics";
 import { z } from "zod";
 import { route, byId, id, page } from "./routes";
@@ -20,37 +21,28 @@ route(
       sql`select t.*,m.body,(select count(*)::int from message where cid=t.id and id>t.floor_id and not removed and id>pos and uid<>${u.id}) unread from (${chats(u.id)}) t left join lateral(select body,created from message where cid=t.id and id>t.floor_id order by id desc limit 1)m on true where t.archived=${!!f.archive} ${f.q ? sql`and exists(select from message where cid=t.id and id>t.floor_id and not removed and body ilike ${"%" + f.q + "%"})` : sql``} order by t.pinned desc,m.created desc nulls last,t.id limit 20 offset ${f.page * 20}`,
     ),
 );
-const cursor = z.coerce.number().int().nonnegative();
-route(
-  "GET messages",
-  z.strictObject({
-    id,
-    after: cursor.optional(),
-    before: cursor.optional(),
-    since: cursor.optional(),
-    lowest: cursor.optional(),
+
+route("GET messages", messageQuery, async (f, u) =>
+  atomic(async () => {
+    const c = await chat(u.id, f.id);
+    const delta = f.since !== undefined;
+    c.readers = (
+      await query(
+        sql`select pos from reader where cid=${f.id} and uid<>${u.id}`,
+      )
+    ).map((x) => x.pos);
+    c.mark = await first(
+      sql`select m.id,m.body from reader r join message m on m.id=r.bookmark and m.cid=r.cid and m.id>r.floor_id where r.cid=${f.id} and r.uid=${u.id} and not removed`,
+    );
+    const rows = await query(
+      sql`with batch as materialized (select m.* from message m where m.cid=${f.id} and m.id>${c.floor_id}::int and ${delta ? sql`m.sync_rev>${f.since}::int and m.id>=${f.lowest ?? 0}::int order by m.sync_rev` : sql`m.id>${f.after ?? 0}::int and m.id<${f.before ?? 2147483647}::int order by m.id ${f.after ? sql`asc` : sql`desc`}`} limit 40) select m.sync_rev,m.id,m.body,m.attachment,m.uid,a.name,m.created,m.edited,m.removed,case when not m.removed then (select jsonb_agg(jsonb_build_object('icon',icon,'mine',uid=${u.id})) from reaction where mid=m.id) end reactions,(select left(parent.body,160) from message parent where parent.id=m.reply and parent.cid=m.cid and parent.id>${c.floor_id}) quote from batch m join account a on m.uid=a.id order by ${delta ? sql`m.sync_rev` : f.after ? sql`m.id` : sql`m.id desc`}`,
+    );
+    return {
+      chat: c,
+      rows: delta || f.after ? rows : rows.reverse(),
+      revision: delta && rows.length === 40 ? rows[39].sync_rev : c.sync_rev,
+    };
   }),
-  async (f, u) =>
-    atomic(async () => {
-      const c = await chat(u.id, f.id);
-      const delta = f.since !== undefined;
-      c.readers = (
-        await query(
-          sql`select pos from reader where cid=${f.id} and uid<>${u.id}`,
-        )
-      ).map((x) => x.pos);
-      c.mark = await first(
-        sql`select m.id,m.body from reader r join message m on m.id=r.bookmark and m.cid=r.cid and m.id>r.floor_id where r.cid=${f.id} and r.uid=${u.id} and not removed`,
-      );
-      const rows = await query(
-        sql`with batch as materialized (select m.* from message m where m.cid=${f.id} and m.id>${c.floor_id}::int and ${delta ? sql`m.sync_rev>${f.since}::int and m.id>=${f.lowest ?? 0}::int order by m.sync_rev` : sql`m.id>${f.after ?? 0}::int and m.id<${f.before ?? 2147483647}::int order by m.id ${f.after ? sql`asc` : sql`desc`}`} limit 40) select m.sync_rev,m.id,m.body,m.attachment,m.uid,a.name,m.created,m.edited,m.removed,case when not m.removed then (select jsonb_agg(jsonb_build_object('icon',icon,'mine',uid=${u.id})) from reaction where mid=m.id) end reactions,(select left(parent.body,160) from message parent where parent.id=m.reply and parent.cid=m.cid and parent.id>${c.floor_id}) quote from batch m join account a on m.uid=a.id order by ${delta ? sql`m.sync_rev` : f.after ? sql`m.id` : sql`m.id desc`}`,
-      );
-      return {
-        chat: c,
-        rows: delta || f.after ? rows : rows.reverse(),
-        revision: delta && rows.length === 40 ? rows[39].sync_rev : c.sync_rev,
-      };
-    }),
 );
 route(
   "POST messages/send",

@@ -24,7 +24,13 @@ export async function stopRequests(
   }
 }
 export async function roster(gid: string) {
-  return query(
+  return query<{
+    id: string;
+    name: string;
+    profile: import("./db").Row;
+    leaves_on: string | null;
+    joined: Date;
+  }>(
     sql`select a.id,a.name,a.profile || jsonb_build_object('groupLimits',case when t.limits is not null and not exists(select from member x where x.gid=t.id and not(x.uid=any(t.agreed))) then t.limits end) profile,m.leaves_on::text,m.joined from member m join team t on t.id=m.gid join account a on m.uid=a.id where m.gid=${gid} order by joined,a.id`,
   );
 }

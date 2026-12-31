@@ -34,7 +34,11 @@ class Api {
     return { ok: true };
   }
   @Get("health/ready") async ready() {
-    await db.$queryRaw`select id from city limit 1`;
+    try {
+      await db.$queryRaw`select id from city limit 1`;
+    } catch {
+      fail("Сервис временно недоступен", 503);
+    }
     return {
       ok: true,
       demo,
@@ -52,7 +56,7 @@ class Api {
           "Запрос отклонён",
           403,
         );
-      const data = await r.schema.parseAsync(write ? req.body : req.query);
+      const handler = await r.prepare(write ? req.body : req.query);
       const token = sessionHash(req);
       const execute = async () => {
         const u = await first(
@@ -68,7 +72,7 @@ class Api {
             403,
           );
         }
-        const value = await r.run(data, u || {}, req, res);
+        const value = await handler(u || {}, req, res);
         if (write) await activity(path, u || {}, value);
         return value;
       };
