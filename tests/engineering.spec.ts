@@ -1,3 +1,7 @@
+import {
+  filters as originalFilters,
+  searchPeople as originalSearch,
+} from "./reference/discovery";
 import { test, expect } from "./fixture";
 import { ok, post, user, persona } from "./helpers";
 import { query, sql } from "../apps/api/db";
@@ -47,8 +51,22 @@ test("exact ranking, recency ties, strict exclusions, hidden filters and blocks"
   expect(await order("&sort=Свежие")).toEqual([3, 2, 0, 1, 7]);
   expect(await order("&sort=Бюджет")).toEqual([3, 0, 1, 7, 2]);
   expect(await order("&hobby=шах")).toEqual([2, 0, 1, 3]);
-  expect((await read())[3].extras).not.toHaveProperty("interests");
   expect((await read()).map((x) => x.score)).toEqual([100, 100, 100, 100, 98]);
+  expect((await read())[3].extras).not.toHaveProperty("interests");
+  await query(
+    sql`insert into interest(src,dst,kind) values(${uid},${ids[0]},'like'),(${uid},${ids[1]},'skip'),(${ids[2]},${uid},'like')`,
+  );
+  await query(
+    sql`insert into candidate(uid,target,note) values(${uid},${ids[7]},'Моя заметка')`,
+  );
+  for (const scope of ["in", "out", "saved", "skip", "all"]) {
+    const params = { min: String(price), max: String(price + 1), scope };
+    const actual = await page.request.get("/api/v1/people", { params });
+    expect(actual.ok()).toBe(true);
+    const original = await originalSearch(originalFilters.parse(params), uid);
+    expect(original.length).toBeGreaterThan(0);
+    expect(await actual.json()).toEqual(JSON.parse(JSON.stringify(original)));
+  }
 });
 test("private bookmarks, request origin and strict payload boundaries", async ({
   page: a,

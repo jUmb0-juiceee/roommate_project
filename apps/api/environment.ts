@@ -37,6 +37,14 @@ export function configuration(env: NodeJS.ProcessEnv) {
   const port = Number(env.API_PORT ?? 4000);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw Error("Invalid API_PORT");
+  if (
+    env.INTERNAL_METRICS &&
+    (env.INTERNAL_METRICS !== "true" ||
+      env.CONTAINER !== "true" ||
+      mode !== "test" ||
+      database !== "room_load06")
+  )
+    throw Error("Metrics require the isolated scale container");
   const worker = env.JOBS_MODE ?? "inline";
   if (
     !["inline", "external", "worker"].includes(worker) ||

@@ -9,6 +9,7 @@ import type { Request, Response, NextFunction } from "express";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { randomUUID, createHash } from "node:crypto";
+import { observeTiming, exporter } from "./monitor";
 import { streams } from "./stream";
 import { collectDeleted } from "./media";
 import { maintain } from "./maintenance";
@@ -26,6 +27,7 @@ const stats = {
   limited: 0,
   totalMs: 0,
   jobs: 0,
+  jobMs: 0,
   skips: 0,
   failures: 0,
   lastSuccess: null as string | null,
@@ -71,6 +73,7 @@ export function observe(req: Request, res: Response, next: NextFunction) {
       ].includes(req.path)
         ? req.path
         : "other";
+    observeTiming(path, status, ms);
     console.log(
       JSON.stringify({
         event: "http",
@@ -157,6 +160,7 @@ export class Jobs
         this.nextCleanup = start + 300000;
       }
       stats.jobs++;
+      stats.jobMs = Date.now() - start;
       stats.lastSuccess = new Date().toISOString();
       console.log(
         JSON.stringify({
@@ -184,5 +188,18 @@ export class Jobs
   }
   async onApplicationShutdown() {
     await db.$disconnect();
+  }
+}
+
+@Injectable()
+export class Metrics
+  implements OnApplicationBootstrap, BeforeApplicationShutdown
+{
+  private close?: () => void;
+  onApplicationBootstrap() {
+    if (process.env.INTERNAL_METRICS === "true") this.close = exporter(stats);
+  }
+  beforeApplicationShutdown() {
+    this.close?.();
   }
 }

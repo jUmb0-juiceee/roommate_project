@@ -10,7 +10,7 @@ import { sharedLimit } from "./throttle";
 import { rateLimit } from "express-rate-limit";
 import { configuration } from "./environment";
 import { docs } from "./openapi";
-import { Jobs, sessionHash, observe, failure } from "./operations";
+import { Metrics, Jobs, sessionHash, observe, failure } from "./operations";
 import { routes, demo } from "./routes";
 import { db, first, sql, atomic, check, fail } from "./db";
 import "./identity";
@@ -86,6 +86,7 @@ class Api {
 @Module({
   controllers: [Api],
   providers: [
+    Metrics,
     ...(worker === "inline" ? [Jobs] : []),
     { provide: "MessageStreams", useValue: streams },
   ],
@@ -95,7 +96,7 @@ class App {
     if (worker === "external") await db.$disconnect();
   }
 }
-@Module({ providers: [Jobs] })
+@Module({ providers: [Metrics, Jobs] })
 class Worker {}
 async function start() {
   if (worker === "worker") {

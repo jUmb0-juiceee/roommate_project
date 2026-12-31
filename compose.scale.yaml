@@ -6,6 +6,7 @@ x-env: &env
   DEMO_MODE: "false"
   CONTAINER: "true"
   TRUSTED_PROXY: 172.31.207.14
+  INTERNAL_METRICS: "true"
   RATE_STORE: postgres
   JOBS_MODE: external
 x-api: &api
@@ -58,6 +59,10 @@ services:
       JOBS_MODE: worker
     volumes: [loadmedia:/app/media]
     stop_grace_period: 25s
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:9090/metrics').then(r=>r.text()).then(s=>process.exit(+!s.includes('roommate_jobs_total')))"]
+      interval: 10s
+      retries: 10
   web:
     image: roommate-local
     networks: [edge]
