@@ -2,7 +2,7 @@ import { randomBytes, createHash } from "node:crypto";
 import { z } from "zod";
 import { route, empty, id, byId, page } from "./routes";
 import { membership, roster, verifyInvite, summary } from "./groups";
-import { active, allowed } from "./people";
+import { active, allowed } from "./contact";
 import { query, check, one, first, sql, notify } from "./db";
 const digest = (token: string) =>
   createHash("sha256").update(token).digest("hex");

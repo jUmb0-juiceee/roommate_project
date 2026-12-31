@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { route, byId, id, empty } from "./routes";
 import { query, check, first, sql, one, notify } from "./db";
-import { chat } from "./people";
+import { chat } from "./contact";
 export async function enabled(name: string) {
   await one(sql`select name from module where name=${name} and enabled`);
 }

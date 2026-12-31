@@ -1,7 +1,7 @@
 import { route, id, page, empty } from "./routes";
 import { z } from "zod";
 import { one, query, check, sql, notify } from "./db";
-import { chat, allowed, active } from "./people";
+import { chat, allowed, active } from "./contact";
 import { leave, stopRequests } from "./groups";
 route(
   "POST reports",

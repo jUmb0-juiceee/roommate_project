@@ -277,7 +277,7 @@ route(
       const m = await one(
         sql`select m.cid from message m join reader r on r.cid=m.cid and r.uid=${u.id} where m.attachment=${id} and m.id>r.floor_id`,
       );
-      const { chat } = await import("./people");
+      const { chat } = await import("./contact");
       await chat(u.id, m.cid);
     } else
       await one(

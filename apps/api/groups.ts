@@ -2,7 +2,7 @@ import { query, one, first, sql, check, notify, Row } from "./db";
 import { match } from "./matching";
 import { route, byId, id, empty } from "./routes";
 import { z } from "zod";
-import { active, allowed, readers } from "./people";
+import { active, allowed, readers } from "./contact";
 export async function stopRequests(
   condition: ReturnType<typeof sql>,
   reason: string,
