@@ -1,5 +1,7 @@
 # Работа над ROOMMATE
 
+С v0.7 проверять `pnpm coverage`, `docker compose -f compose.scale.yaml config --quiet` и [проверки целостности](docs/engineering/testing-v07.md). При изменении matching пересмотреть границу в ranking и сравнить выдачу с tests/reference. Не обновлять эталон автоматически. Перед миграцией изучить [восстановление](docs/engineering/recovery-v07.md).
+
 Node 22, pnpm 10.28.2, PostgreSQL 17 и Docker Compose. Демо и локальный запуск описаны в [README](README.md). Для разработки запустить только postgres, настроить локальные DATABASE_URL, APP_ENV и ORIGIN, выполнить `pnpm install --frozen-lockfile`, `pnpm exec prisma generate`, `pnpm migrate` и `pnpm dev`. Seed запускать отдельно только для демо.
 
 1. Найти сценарий в [карте](PRODUCT_REVIEW_MAP.md). Для рефакторинга сначала зафиксировать поведение. Сохранить SQL в apps/api, общий контракт в packages/contracts, экран в apps/web/app. Чистым политикам достаточно входных данных.

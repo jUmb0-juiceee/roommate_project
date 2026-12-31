@@ -1,6 +1,12 @@
 # ROOMMATE
 
-## v0.6 · локальная инженерная альфа
+## v0.7 · локальная инженерная альфа
+
+[Отчёт о масштабировании](SCALABILITY_REPORT.md) · [Стенд с двумя API](docs/engineering/scalability-v07.md) · [Проверки](docs/engineering/testing-v07.md) · [Журнал](docs/v07-progress.md)
+
+Для обновления с v0.6 сохранить .env и тома, создать [резервную копию](docs/engineering/recovery-v07.md), выполнить `docker compose build api` и `docker compose up -d --wait`. API применит 027. Адрес http://127.0.0.1:3000. Seed только при первой установке демо. Для прямого запуска выполнить pnpm migrate перед pnpm dev. Дополнительный стенд запускается отдельно. Никогда не направлять нагрузочный тест на обычную базу.
+
+## История v0.6
 
 [Архитектура](ARCHITECTURE.md) · [Руководство разработчика](CONTRIBUTING.md) · [Ход проверки](docs/v06-progress.md) · [Замеры](docs/engineering/performance-v06.md) · [Резервирование](docs/engineering/recovery.md)
 
