@@ -3,28 +3,74 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { equipment } from "../../../packages/contracts";
 import { useState } from "react";
 export type Data = Record<string, any>;
-export async function api<T = Data>(path: string, body?: Data): Promise<T> {
-  const res = await fetch(
-    "/api/v1/" + path,
-    body
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Roommate": "1" },
-          body: JSON.stringify(body),
-        }
-      : { cache: "no-store" },
-  );
-  const value = await res.json();
-  if (!res.ok) throw Error(value.message || "Запрос не выполнен");
+import { apiFailure, balanceResponse } from "../../../packages/contracts/api";
+export class RequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly requestId?: string,
+  ) {
+    super(message);
+  }
+}
+export async function api<T = Data>(
+  path: string,
+  body?: Data,
+  signal?: AbortSignal,
+): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch("/api/v1/" + path, {
+      credentials: "same-origin",
+      cache: "no-store",
+      signal,
+      ...(body
+        ? {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Roommate": "1" },
+            body: JSON.stringify(body),
+          }
+        : {}),
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new RequestError("Проверьте соединение и повторите запрос", 0);
+  }
+  const value = await res.json().catch(() => null);
+  if (!res.ok || value === null) {
+    const parsed = apiFailure.safeParse(value);
+    throw new RequestError(
+      parsed.success
+        ? parsed.data.message
+        : res.status === 401
+          ? "Войдите в аккаунт"
+          : "Запрос не выполнен",
+      res.status,
+      parsed.data?.requestId ?? res.headers.get("x-request-id") ?? undefined,
+    );
+  }
   return value;
+}
+export function useBalance(enabled: boolean) {
+  return useQuery({
+    queryKey: ["balance"],
+    enabled,
+    queryFn: async ({ signal }) =>
+      balanceResponse.parse(await api<unknown>("balance", undefined, signal)),
+    retry: 1,
+  });
 }
 export function useData<T = Data>(path: string, poll = false) {
   return useQuery({
     queryKey: [path],
-    queryFn: () => api<T>(path),
+    queryFn: ({ signal }) => api<T>(path, undefined, signal),
     enabled: !!path,
     refetchInterval: poll ? (q) => (q.state.error ? 16000 : 4000) : false,
-    retry: 1,
+    retry: (count, error) =>
+      count < 1 &&
+      (!(error instanceof RequestError) ||
+        !error.status ||
+        error.status >= 500),
   });
 }
 export function useAction() {

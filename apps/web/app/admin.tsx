@@ -1,6 +1,6 @@
 import { Act, List, Form, Data, useData } from "./ui";
 import { Analytics } from "./settings";
-import { Listing } from "./housing";
+import { Listing } from "./listing";
 export function Admin({ params, me }: Data) {
   const tab = params.get("tab") || "listings",
     admin = me.role === "admin",

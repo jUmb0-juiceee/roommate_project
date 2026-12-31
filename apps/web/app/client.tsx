@@ -18,7 +18,8 @@ function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     update(new URLSearchParams(location.search));
     let timer: ReturnType<typeof setTimeout>;
-    const show = (e: any) => {
+    const show = (e: Event) => {
+      if (!(e instanceof CustomEvent) || typeof e.detail !== "string") return;
       set(e.detail);
       clearTimeout(timer);
       timer = setTimeout(() => set(""), 5500);

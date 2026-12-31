@@ -1,5 +1,5 @@
 import { Form, Data, Act, List } from "./ui";
-import { Block } from "./people";
+import { Block } from "./contact";
 export function Apply({ l, group }: Data) {
   return (
     <details>

@@ -1,3 +1,4 @@
+import { useBalance } from "./ui";
 import { useState, useRef } from "react";
 import { Act, List, Data, Form, useAction, useData, flash } from "./ui";
 import { categories, modes } from "../../../packages/contracts/ledger";
@@ -296,7 +297,7 @@ function Section({ g, kind, me }: Data) {
   const name = (id: string) =>
     g.members.find((m: Data) => m.id === id)?.name || "Все";
   const modules = useData<Data[]>("modules");
-  const b = useData(expense ? "balance" : "");
+  const b = useBalance(expense);
   return (
     <>
       <details>
@@ -310,13 +311,13 @@ function Section({ g, kind, me }: Data) {
             Исправление через отмену и новую запись.
           </p>
           {b.error?.message}
-          {b.data?.summary.map((m: Data) => (
+          {b.data?.summary.map((m) => (
             <p key={m.uid}>
               <strong>{name(m.uid)}</strong> · оплачено {money(m.paid)} · доля{" "}
               {money(m.share)} · баланс {money(m.net)}
             </p>
           ))}
-          {b.data?.transfers.map((t: Data) => (
+          {b.data?.transfers.map((t) => (
             <p key={t.from + t.to}>
               К возмещению · {name(t.from)} → {name(t.to)} · {money(t.amount)}
             </p>

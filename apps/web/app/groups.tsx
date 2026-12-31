@@ -4,8 +4,8 @@ import { Watches } from "./tracker";
 import { Periods } from "./ledger";
 import { Workspace } from "./workspace";
 import { Agreement } from "./settings";
-import { Saved } from "./housing";
-import { Block } from "./people";
+import { Saved } from "./saved";
+import { Block } from "./contact";
 function Summary({ g }: Data) {
   return (
     <>
