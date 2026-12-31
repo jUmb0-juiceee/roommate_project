@@ -25,10 +25,14 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec prisma generate
-      - run: pnpm lint && pnpm typecheck && pnpm test
-      - run: pnpm migrate && pnpm build
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: node scripts/audit.mjs
+      - run: pnpm test
+      - run: pnpm migrate
+      - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
       - run: |
           pnpm start > server.log 2>&1 &
-          curl --retry 30 --retry-connrefused --retry-delay 2 -fsS "$ORIGIN/api/v1/health/ready"
+          curl --retry 30 --retry-all-errors --retry-delay 2 -fsS "$ORIGIN/api/v1/health/ready"
           pnpm e2e
