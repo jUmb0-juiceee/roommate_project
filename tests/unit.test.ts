@@ -296,3 +296,22 @@ test("deterministic weighted and uneven settlements conserve every cent", () => 
     expect(settled.summary.every((r) => r.net === 0)).toBe(true);
   }
 });
+
+import { configuration } from "../apps/api/environment";
+test("runtime separates demo, load, test and production databases", () => {
+  const prod = {
+    ORIGIN: "https://room.example",
+    APP_ENV: "production",
+    DATABASE_URL: "postgresql://localhost/private",
+  };
+  expect(configuration(prod).test).toBe(false);
+  for (const values of [
+    { DEMO_MODE: "true" },
+    { ORIGIN: "http://room.example" },
+    { ORIGIN: "https://room.example/path" },
+    { API_PORT: "0" },
+    { DATABASE_URL: "postgresql://localhost/room_load06?schema=public" },
+    { APP_ENV: "test" },
+  ])
+    expect(() => configuration({ ...prod, ...values })).toThrow();
+});

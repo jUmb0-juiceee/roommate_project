@@ -1,8 +1,13 @@
 import { generate } from "./routines";
-import { atomic, query, sql, notify } from "./db";
+import { atomic, query, sql, notify, one } from "./db";
 import { stopRequests } from "./groups";
 export function maintain() {
   return atomic(async () => {
+    const lock = await one<{ acquired: boolean }>(
+      sql`select pg_try_advisory_xact_lock(760006) acquired`,
+    );
+    if (!lock.acquired) return false;
+    await query(sql`delete from session where expires<=now()`);
     await query(
       sql`update account set state='Активна',resume_on=null,seen=now() where resume_on<=current_date and state='Пауза' and status='active'`,
     );
@@ -70,5 +75,6 @@ export function maintain() {
     await query(
       sql`with due as (insert into renewal select id,expires from listing where state='Опубликовано' and expires between now() and now()+interval '3 days' on conflict do nothing returning lid) insert into notice(uid,body,path) select owner,'Скоро истекает публикация · '||title,'/listings' from listing join due on lid=id`,
     );
+    return true;
   });
 }

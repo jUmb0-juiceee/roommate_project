@@ -2,13 +2,22 @@ import { PrismaClient, Prisma } from "@prisma/client";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { HttpException } from "@nestjs/common";
 export const db = new PrismaClient();
-const local = new AsyncLocalStorage<Prisma.TransactionClient>();
+type Rollback = () => Promise<void>;
+const local = new AsyncLocalStorage<{
+  tx: Prisma.TransactionClient;
+  rollback: Rollback[];
+}>();
+export function onRollback(fn: Rollback) {
+  const ctx = local.getStore();
+  if (!ctx) throw Error("No active transaction");
+  ctx.rollback.push(fn);
+}
 export const sql = Prisma.sql;
 export type Row = Record<string, any>;
 export let queryCount = 0;
 export function query<T = Row>(s: Prisma.Sql) {
   queryCount++;
-  return (local.getStore() ?? db).$queryRaw<T[]>(s);
+  return (local.getStore()?.tx ?? db).$queryRaw<T[]>(s);
 }
 export async function first<T = Row>(s: Prisma.Sql) {
   return (await query<T>(s))[0];
@@ -27,21 +36,29 @@ export function check(
   if (!value) fail(message, status);
 }
 export async function atomic<T>(fn: () => Promise<T>): Promise<T> {
-  for (let i = 0; ; i++)
+  for (let i = 0; ; i++) {
+    const rollback: Rollback[] = [];
     try {
-      return await db.$transaction((tx) => local.run(tx, fn), {
+      return await db.$transaction((tx) => local.run({ tx, rollback }, fn), {
         isolationLevel: "Serializable",
         timeout: 15000,
       });
-    } catch (e: any) {
+    } catch (e) {
+      for (const cleanup of rollback.reverse())
+        await cleanup().catch(() =>
+          console.error(JSON.stringify({ event: "rollback_cleanup_failed" })),
+        );
+      if (!(e instanceof Prisma.PrismaClientKnownRequestError)) throw e;
       if (
         i < 4 &&
-        (e.code === "P2034" || ["40001", "40P01"].includes(e.meta?.code))
+        (e.code === "P2034" ||
+          ["40001", "40P01"].includes(String(e.meta?.code)))
       )
         continue;
       if (e.meta?.code === "23505") fail("Такая запись уже существует");
       throw e;
     }
+  }
 }
 export async function notify(ids: string[], body: string, path: string) {
   const category = path.startsWith("/people")

@@ -173,6 +173,9 @@ route(
     check(await verify(a.hash, d.password), "Неверный пароль", 403);
     await disable(u.id, "deleted");
     for (const stmt of [
+      sql`delete from departure_check where uid=${u.id}`,
+      sql`delete from applicant where uid=${u.id}`,
+      sql`delete from join_link where issuer=${u.id}`,
       sql`delete from comparison where uid=${u.id}`,
       sql`delete from spending_limit where scope=${u.id}`,
       sql`delete from import_log where uid=${u.id}`,

@@ -1,0 +1,40 @@
+export function configuration(env: NodeJS.ProcessEnv) {
+  const {
+    ORIGIN: origin,
+    APP_ENV: mode,
+    DATABASE_URL: url,
+    DEMO_MODE: demo,
+  } = env;
+  if (
+    !origin ||
+    !url ||
+    !mode ||
+    !["development", "production", "test"].includes(mode) ||
+    !["true", "false", undefined].includes(demo)
+  )
+    throw Error("Invalid environment");
+  let db, site;
+  try {
+    db = new URL(url);
+    site = new URL(origin);
+  } catch {
+    throw Error("Invalid environment URL");
+  }
+  const database = decodeURIComponent(db.pathname).slice(1);
+  if (
+    !["postgres:", "postgresql:"].includes(db.protocol) ||
+    !database ||
+    site.origin !== origin ||
+    !["http:", "https:"].includes(site.protocol) ||
+    (demo === "true" && (mode !== "development" || database !== "room_demo")) ||
+    (mode === "test" && !/^room_(test|load(_after|06)?)$/.test(database)) ||
+    (mode === "production" &&
+      (site.protocol !== "https:" ||
+        /^room_(demo|test|load|clean|restore)/.test(database)))
+  )
+    throw Error("Unsafe environment");
+  const port = Number(env.API_PORT ?? 4000);
+  if (!Number.isInteger(port) || port < 1 || port > 65535)
+    throw Error("Invalid API_PORT");
+  return { origin, port, test: mode === "test" && database === "room_test" };
+}

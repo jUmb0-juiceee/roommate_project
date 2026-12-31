@@ -95,3 +95,71 @@ test("private bookmarks, request origin and strict payload boundaries", async ({
   ).toBe(422);
   await b.close();
 });
+
+import { atomic, onRollback, one } from "../apps/api/db";
+import { maintain } from "../apps/api/maintenance";
+import { apiFailure, balanceResponse } from "../packages/contracts/api";
+test("period contract, request id, metrics and closed financial access", async ({
+  page,
+  browser,
+}) => {
+  const other = await browser.newPage();
+  await user(page, "Лена");
+  await ok(page.request, "groups");
+  const [period] = await (await page.request.get("/api/v1/periods")).json();
+  const res = await page.request.get("/api/v1/balance");
+  expect(balanceResponse.parse(await res.json()).summary).toHaveLength(1);
+  await user(other, "Света");
+  for (const route of ["journal", "settlement", "ledger"]) {
+    const denial = await other.request.get(
+      "/api/v1/" + route + "?period=" + period.id,
+    );
+    expect(denial.status()).toBe(404);
+    const error = apiFailure.parse(await denial.json());
+    expect(error.requestId).toBeTruthy();
+    expect(error.requestId).toBe(denial.headers()["x-request-id"]);
+    expect(error.message).not.toContain("SELECT");
+  }
+  expect((await other.request.get("/api/v1/admin/metrics")).status()).toBe(403);
+  await other.close();
+});
+test("transaction rollback compensation, exclusion and reminder replay", async ({
+  page,
+}) => {
+  const uid = await user(page, "Рита");
+  await ok(page.request, "groups");
+  const receipt = crypto.randomUUID();
+  let rolledBack = false;
+  await expect(
+    atomic(async () => {
+      onRollback(async () => {
+        rolledBack = true;
+      });
+      await query(
+        sql`insert into notice(uid,body,path) values(${uid},${receipt},'/group')`,
+      );
+      throw Error("rollback");
+    }),
+  ).rejects.toThrow("rollback");
+  expect(rolledBack).toBe(true);
+  expect(
+    await query(sql`select id from notice where body=${receipt}`),
+  ).toHaveLength(0);
+  await atomic(async () => {
+    const lock = await one(
+      sql`select pg_try_advisory_xact_lock(760006) acquired`,
+    );
+    expect(lock.acquired).toBe(true);
+    expect(await maintain()).toBe(false);
+  });
+  await query(
+    sql`insert into saved(uid,title,url,price,deadline) values(${uid},'Срок','https://example.org/test',10000,current_date)`,
+  );
+  await Promise.all([maintain(), maintain()]);
+  await maintain();
+  expect(
+    await query(
+      sql`select id from notice where uid=${uid} and body='Срок по варианту жилья'`,
+    ),
+  ).toHaveLength(1);
+});
