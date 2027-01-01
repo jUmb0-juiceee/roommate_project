@@ -122,3 +122,7 @@ docker compose exec -T api pnpm seed
 ## Проверка v0.8
 
 Локальный запуск с настроенным .env через `docker compose up -d --build --wait`. Отдельная команда `docker compose exec -T api pnpm seed` устанавливает демо при DEMO_MODE=true. Вход на http://127.0.0.1:3000/login. [Тесты](docs/engineering/testing-v08.md), [покрытие](docs/engineering/coverage-v08.md), [права](docs/engineering/security-audit-v08.md), [аналитика](docs/analytics/ARCHITECTURE.md), [мониторинг](docs/engineering/monitoring-v08.md).
+
+## Product Lab v0.9
+
+[Product Lab](PRODUCT_LAB.md) запускается отдельно командой `pnpm lab:up`. Для повторного входа выполните `pnpm lab:open`. [Пошаговое руководство владельца](docs/product-review/OWNER_GUIDE.md).

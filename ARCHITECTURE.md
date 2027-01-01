@@ -99,3 +99,7 @@ flowchart TD
 [Решения](docs/adr/README.md) · [Восстановление](docs/engineering/recovery.md) · [Измерения](docs/engineering/performance-v06.md)
 
 [Изменения v0.8](docs/engineering/architecture-v08.md) описывают prepare, проверку сообщений и обоснование границ бюджета.
+
+## Product Lab v0.9
+
+[Локальный контроллер](docs/product-review/ARCHITECTURE.md) запускает штатный API с отдельной базой сценария. Модули приложения не импортируют код лаборатории.
