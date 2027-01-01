@@ -18,6 +18,15 @@ export function docs(app: INestApplication) {
       { description: "Ошибка API", content: json(z.toJSONSchema(apiFailure)) },
     ]),
   );
+  const binary = (type: string) => ({
+    [type]: { schema: { type: "string", format: "binary" } },
+  });
+  const formats: Record<string, string> = {
+    "GET media": "image/webp",
+    "GET calendar": "text/calendar",
+    "GET meeting/calendar": "text/calendar",
+    "GET admin/analytics": "text/csv",
+  };
   for (const [key, r] of routes) {
     const [method, p] = key.split(" ");
     const schema = z.toJSONSchema(r.schema, {
@@ -40,8 +49,15 @@ export function docs(app: INestApplication) {
                 },
               }
             : {}),
-          ...(responses[key]
-            ? { content: json(z.toJSONSchema(responses[key])) }
+          ...(responses[key] || formats[key]
+            ? {
+                content: {
+                  ...(responses[key]
+                    ? json(z.toJSONSchema(responses[key]))
+                    : {}),
+                  ...(formats[key] ? binary(formats[key]) : {}),
+                },
+              }
             : {}),
         },
         ...errors,

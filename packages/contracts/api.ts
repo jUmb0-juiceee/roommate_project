@@ -46,7 +46,175 @@ const me = z.strictObject({
   unread: z.int().nonnegative(),
   messages: z.int().nonnegative(),
 });
+import { profile } from "./index";
+const name = z.string(),
+  timestamp = z.iso.datetime(),
+  uid = z.uuid(),
+  n = z.int(),
+  flag = z.boolean();
+const success = z.strictObject({ ok: z.literal(true) });
+const person = z.object({ id: uid, name });
+const searchList = z.array(
+  z.object({
+    id: uid,
+    name,
+    enabled: flag,
+    filters: z.record(name, z.unknown()),
+  }),
+);
+const listing = z.object({
+  id: uid,
+  title: name,
+  city: name,
+  district: name,
+  kind: name,
+  rent: n,
+  capacity: n,
+  available: name,
+  photos: z.array(uid),
+  updated: timestamp,
+  revision: n,
+  state: name,
+  live: flag,
+  mine: flag,
+});
+const listings = z.array(listing);
+const members = z.array(person.extend({ leaves_on: name.nullable() }));
+const team = z.object({
+  id: uid,
+  leader: uid,
+  living: flag,
+  epoch: n,
+  revision: n,
+  members,
+  pending: z.array(person.extend({ ready: flag, expires: timestamp })),
+  conflict: flag,
+  sizes: z.array(name),
+  districts: z.array(name),
+  budget: n,
+  uncertain: flag,
+});
+const invitations = z.object({
+  invites: z.array(
+    z.object({ gid: uid, expires: timestamp, conflict: flag, budget: n }),
+  ),
+});
+const notice = z.strictObject({
+  id: n,
+  body: name,
+  path: name,
+  seen: flag,
+  created: timestamp,
+});
+const application = z.object({
+  id: uid,
+  uid,
+  gid: uid.nullable(),
+  state: name,
+  version: n,
+  owner: uid,
+  title: name,
+  live: flag,
+  count: n,
+  approved: n,
+  done: flag,
+  actions: z.array(name),
+  events: z.array(z.object({ id: n, body: name, created: timestamp })),
+});
+const workItem = z.object({
+  id: uid,
+  author: uid,
+  title: name,
+  body: name,
+  kind: name,
+  owner: uid.nullable(),
+  amount: n,
+  shares: z.array(n).nullable(),
+  participants: z.array(uid),
+  state: name,
+  version: n,
+  created: timestamp,
+});
+const profileResponse = profile
+  .partial()
+  .extend({ name, state: name, resumeOn: z.iso.date().optional() });
+export type SessionProfile = z.output<typeof profileResponse>;
+export type GroupResponse =
+  z.output<typeof team> | z.output<typeof invitations>;
+export type ViewingResponse = z.output<typeof application>;
 export const responseSchemas = {
+  "GET profile": profileResponse,
+  "POST profile": success,
+  "POST auth/logout": success,
+  "GET groups": z.union([team, invitations]),
+  "GET people": z.array(
+    person.extend({
+      city: name,
+      districts: z.array(name),
+      budget: n,
+      score: n,
+      breakdown: z.record(name, z.number()),
+      saved: flag,
+    }),
+  ),
+  "GET blocks": z.array(person),
+  "GET notifications": z.array(notice),
+  "POST notifications/read": success,
+  "POST notifications/clear": success,
+  "GET listings": listings,
+  "GET my/listings": listings,
+  "GET admin/listings": listings,
+  "GET applications": z.array(application),
+  "GET workspace": z.array(workItem),
+  "GET saved": z.array(
+    z.object({
+      id: uid,
+      uid,
+      name,
+      tracking: name,
+      track_version: n,
+      ext_version: n,
+      lid: uid.nullable(),
+      url: name.nullable(),
+      private_note: name.nullable(),
+    }),
+  ),
+  "GET searches": searchList,
+  "GET people/searches": searchList,
+  "GET conversations": z.array(
+    z.object({
+      id: uid,
+      sync_rev: n,
+      kind: name,
+      closed: flag,
+      pos: n,
+      floor_id: n,
+      archived: flag,
+      muted: flag,
+      pinned: flag,
+      unread: n,
+    }),
+  ),
+  "GET admin/users": z.array(
+    person.extend({ role: me.shape.role, status: name, recent: n }),
+  ),
+  "GET activity": z.array(
+    z.object({ id: n, action: name, created: timestamp }),
+  ),
+  "POST media/upload": z.strictObject({ id: uid }),
+  "POST media/link": success,
+  "GET admin/retention": z.object({
+    daily: n,
+    weekly: n,
+    monthly: n,
+    days: z.array(z.object({ d: n, eligible: n, returned: n })),
+  }),
+  "GET admin/stages": z.array(
+    z.object({ stage: name, users: n, hours: z.number() }),
+  ),
+  "GET admin/analytics": z.array(
+    z.object({ action: name, events: n, users: n }),
+  ),
   "GET session": z.union([me, z.strictObject({ guest: z.literal(true) })]),
   "GET auth/me": me,
   "GET preferences": z.strictObject({ muted: z.array(z.string()) }),
