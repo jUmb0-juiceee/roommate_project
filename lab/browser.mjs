@@ -138,6 +138,53 @@ try {
   await wait("document.querySelector('dialog').open");
   await click("[data-action=close]");
   console.log("Catalog OK");
+  if (process.argv.includes("--exercise")) {
+    assert.equal(
+      await js("document.querySelector('[name=verdict]').selectedIndex"),
+      0,
+    );
+    const run = process.env.LAB_QA;
+    assert.match(run, /^[a-f0-9]{32}$/);
+    const set = (selector, value) =>
+      js(
+        "document.querySelector(" +
+          JSON.stringify(selector) +
+          ").value=" +
+          JSON.stringify(value),
+      );
+    await set("[name=verdict]", "В процессе изучения");
+    await click("[data-action=verdict]");
+    await wait(
+      "!!document.querySelector('article small') && document.querySelector('#toast').textContent.includes('Статус')",
+    );
+    await click('[data-action="note:matching"]');
+    await set("#edit [name=title]", run);
+    await set("#edit [name=body]", "Проверка <script>alert(1)</script>");
+    await js("document.querySelector('#edit').requestSubmit()");
+    await wait("!!document.querySelector('.pick')");
+    await click(".pick");
+    await click("[data-action=brief]");
+    await wait(
+      "document.querySelector('dialog textarea')?.value.includes('" +
+        run +
+        "')",
+    );
+    await click("[data-action=close]");
+    await click('[data-action^="edit:"]');
+    await set("#edit [name=reason]", "Проверка истории");
+    await js("document.querySelector('#edit').requestSubmit()");
+    await wait("!document.querySelector('dialog').open");
+    console.log("Review and Codex export OK");
+    await goto("demo/match");
+    await js("window.open=()=>null");
+    await click('[data-action="login:anna"]');
+    await wait(
+      "location.pathname==='/people' && !!document.querySelector('article')",
+    );
+    console.log("Roommate /people OK");
+    await call("Page.navigate", { url: root + "#matching" });
+    await wait("!!document.querySelector('#out table')");
+  }
   await goto("matching");
   await wait("!!document.querySelector('#out table')");
   await js("document.querySelector('#wbudget').value=0");
@@ -181,6 +228,34 @@ try {
       if (captures && width === 390 && slug === "home") await shot("mobile");
     }
     console.log(width, "ok");
+  }
+  if (process.argv.includes("--scenarios")) {
+    const scenarios = await js(
+      `fetch('/lab/state',{method:'POST',headers:{'x-product-lab':'1','Content-Type':'application/json'},body:'{}'}).then(r=>r.json()).then(r=>r.scenarios)`,
+    );
+    assert(scenarios.length >= 26);
+    for (const s of scenarios) {
+      await call("Page.navigate", { url: root + "#demo/" + s.id });
+      await wait(
+        `!!document.querySelector('[data-action="login:${s.actors[0].login}"]')`,
+      );
+      await js("window.open=()=>null");
+      await click('[data-action^="login:"]');
+      const path = "/" + s.actors[0].path.split("?")[0];
+      await wait(
+        "location.pathname===" +
+          JSON.stringify(path) +
+          " && document.readyState==='complete' && document.body.innerText.length>60",
+      );
+      assert(await js("fetch('/api/v1/auth/me').then(r=>r.ok)"), s.id);
+      assert(
+        !(await js(
+          "/Internal Server Error|Application error|This page could not be found/.test(document.body.innerText)",
+        )),
+        s.id,
+      );
+      console.log(s.id, path, "OK");
+    }
   }
   assert.deepEqual(errors, []);
   console.log("Browser OK");

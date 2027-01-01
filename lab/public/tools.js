@@ -392,14 +392,34 @@ async function analytics(ctx, root) {
     ) +
     '<div id="funnel"></div>' +
     box(
+      "События в подготовленных сценариях",
+      '<p>Реальные операции с демонстрационными аккаунтами. Считаются отдельно от учебной воронки и основной базы.</p><button id="counters">Обновить счётчики</button><div id="counts"></div>',
+    ) +
+    box(
       "Каталог событий · сервер v1",
       events
         .map((event, i) => {
           const f = features.find((f) => f.events.includes(event));
-          return `<details><summary>${i + 1}. ${names[i]} · ${e(event)}</summary><p>${e(f.rule)}</p><a href="#feature/${f.id}">${e(f.title)} →</a><p>${i < 5 ? "Проверка последовательности в tests/analytics.spec.ts" : "Есть точка вызова. Нужен отдельный тест числа событий."}</p></details>`;
+          return `<details><summary>${i + 1}. ${names[i]} · ${e(event)}</summary><p>${e(f.rule)}</p><a href="#feature/${f.id}">${e(f.title)} →</a><p>${i < 5 ? "Проверка последовательности в tests/analytics.spec.ts" : "Проверка записи события при первичной подготовке в lab/smoke.mjs."}</p></details>`;
         })
         .join(""),
     );
+  $("#counters").onclick = async function () {
+    this.disabled = true;
+    try {
+      const rows = await post("counters");
+      $("#counts").innerHTML = rows.length
+        ? tab(
+            ["Сценарий", "Событие", "Количество"],
+            rows.map((r) => [e(r.id), e(r.name), r.n]),
+          )
+        : "Событий пока нет. Подготовьте сценарий переписки с ответом.";
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      this.disabled = false;
+    }
+  };
   const data = () => ({
     from: $("#from").value,
     to: $("#to").value,

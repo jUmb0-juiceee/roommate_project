@@ -12,12 +12,12 @@ export const modules = [
 ];
 export const features =
   `auth|0|Регистрация и вход|Создайте аккаунт, затем выйдите и войдите повторно. Требуется подтверждение совершеннолетия и условий.|start|register|identity|identity|account session|auth/register auth/login auth/logout auth/me session reference|auth|user_registered
-security|0|Сессии и пароль|Изучите список входов. Можно отозвать другую сессию своего аккаунта. Смена пароля завершает остальные входы.|privacy|blocks|settings|settings|session|auth/password sessions sessions/revoke|settings
+security|0|Сессии и пароль|Изучите список входов. Можно отозвать другую сессию своего аккаунта. Смена пароля завершает остальные входы.|sessions|blocks|settings|settings|session|auth/password sessions sessions/revoke|settings
 profile|0|Анкета и пауза|Черновик можно сохранить частично. Для активации проверяются обязательные поля, сроки и бюджет.|privacy|profile|identity|identity|account|profile|people|profile_completed
 preferences|0|Привычки и приватность|Измените важность привычки. Скрытый уровень общения исключён из оценки.|match|profile|identity|matching|account|profile|expansion
 media|0|Фото и вложения|Проверьте загрузку и доступ по назначению файла. Для приватного вложения требуется право читать связанные данные.|chat|messages|messages|media|asset|media media/upload media/link|beta
 notices|0|Уведомления|Отметьте запись прочитанной. Отключение категории влияет на будущие уведомления.|match|notifications|people|notices|notice|overview notifications notifications/read notifications/clear preferences|settings
-account|0|Данные аккаунта|Проверьте историю действий. Удаление требует пароль и подтверждение. Используйте только копию.|privacy|blocks|settings|admin|activity account|account/delete activity|settings
+account|0|Данные аккаунта|Проверьте историю действий. Удаление требует пароль и подтверждение. Используйте только копию.|sessions|blocks|settings|admin|activity account|account/delete activity|settings
 people|1|Поиск соседей|Подбор активных анкет с фильтрами и ограничениями совместимости. Проверьте пагинацию и приватные поля.|match|people|people|discovery|account candidate|people|pagination
 matching|1|Совместимость соседей|Сравните оценку и причины исключения. Несовместимость по строгим ограничениям исключает результат до ранжирования.|match|people|people|matching|account|people|engineering
 filters|1|Поисковые оповещения|Сохраните поиск. Пауза анкеты ограничивает оповещения о новых кандидатах.|match|people|people|people|candidate candidate_hit|people/searches people/save|beta
@@ -26,7 +26,7 @@ blocks|1|Блокировки|Проверьте прекращение дост
 intro|2|Знакомство и встреча|Сравните ответы до и после взаимного раскрытия, предложите встречу. Это договорённость двух пользователей.|chat|messages|intro|social|introduction meeting|intro meeting meeting/calendar|expansion
 chat|2|Переписка|Ответьте на сообщение, отредактируйте свой текст, проверьте закладку и поиск. Повтор nonce не дублирует запись.|chat|messages|messages|conversations|message chat reader reaction|messages messages/send messages/stream messages/read messages/change messages/find messages/mark conversations conversations/options draft|beta|message_sent
 group|3|Создание группы|Создайте группу из свободного аккаунта. Действующее членство ограничивает повторное вступление.|match|group|groups|groups|team member|groups groups/transfer groups/archive|group|group_created
-invite|3|Приглашения и ссылки|Лидер одобряет запрос, кандидат подтверждает вступление. Одноразовую ссылку можно отозвать.|pair|group|joining|joining|invite join_link|groups/invite groups/respond join/link join/revoke join/claim|completion|group_member_joined
+invite|3|Приглашения и ссылки|Лидер одобряет запрос, кандидат подтверждает вступление. Одноразовую ссылку можно отозвать.|invite|group|joining|joining|invite join_link|groups/invite groups/respond join/link join/revoke join/claim|completion|group_member_joined
 third|3|Поиск третьего|Нужны согласия пары и совместимость с каждым. Общие обязательные ограничения проверяются для тройки.|pair|group|groups|group-policy|team member|groups/recruit groups/review|beta
 limits|3|Общий бюджет и район|Проверьте согласие участников с ограничениями. Смена состава требует повторного согласования.|pair|group|groups|groups|team|groups/limits groups/agree|group
 replace|3|Выезд и замена|Назначьте дату выезда и обсудите вакансию. Автоматического вступления нового жильца нет.|period|group|joining|joining|vacancy applicant member|groups/departure groups/leave vacancies vacancies/team vacancies/action|completion
@@ -39,7 +39,7 @@ saved|4|Избранное и обсуждение|Добавьте личный
 compare|4|Сравнение и доли|Сравните несколько вариантов и согласуйте распределение. Изменение состава или ревизии делает старый план неприменимым.|external|saved|saved|shares|comparison allocation|compare comparisons comparisons/remove allocation allocation/approve allocation/revoke|search
 track|4|Трекер вариантов|Назначьте срок и запишите результат контакта вручную. Отправки внешнему арендодателю нет.|external|saved|tracker|shortlist|decision stage_event|decisions tracking stages|search
 apply|5|Заявка на жильё|Для внутреннего объекта согласуйте заявку с участниками. Владелец получает отправленную заявку.|visit|applications|journey|journey|request request_action|applications applications/action applications/note|journey
-visit|5|Время просмотра|Обсудите и подтвердите будущее время. Пересекающиеся подтверждённые слоты ограничивают выбор.|visit|applications|journey|viewing-policy|request visit_check|applications/action applications/check calendar|completion|viewing_scheduled
+visit|5|Время просмотра|Обсудите и подтвердите будущее время. Пересекающиеся подтверждённые слоты ограничивают выбор.|scheduled|applications|journey|viewing-policy|request visit_check|applications/action applications/check calendar|completion|viewing_scheduled
 move|6|План переезда|Проверьте срок и исполнителя задачи. Планируемая стоимость не создаёт фактический долг.|move|group|workspace|workspace|work_item|workspace workspace/action plan/summary|forms
 calendar|6|Календарь группы|Найдите дела по дате. Проверьте список после переноса задачи.|move|group|workspace|workspace|work_item|agenda calendar|forms
 life|6|Совместное проживание|Откройте активный состав и бытовые записи. Проживание и выход требуют явных действий.|home|group|groups|groups|team member|groups/living|group
@@ -52,7 +52,7 @@ debt|7|Задолженности и возвраты|Отметьте пере�
 bond|7|Залог и удержание|Изучите взносы и согласованный возврат. Залог ведётся отдельно от бытового баланса.|deposit|group|settlement|settlement|bond bond_event|bond bond/action|completion
 exit|7|Расчёт при выезде|Сопоставьте обязательства периода и список дел. Проверьте архив от лица выехавшего участника.|period|group|settlement|settlement|departure_check tenure|settlement settlement/check|forms
 help|8|Обращения поддержки|Проверьте вопрос бывшего участника и ответы поддержки. У пользователя доступна только своя переписка.|support|blocks|settings|settings|feedback ticket_reply|feedback feedback/add feedback/close admin/feedback|settings
-reports|8|Жалобы и назначение|Проверьте жалобу и доступные действия сотрудника. Контекст жалобы зависит от объекта и роли.|support|admin|admin|admin|report|reports admin/reports admin/assign|permissions
+reports|8|Жалобы и назначение|Проверьте жалобу и доступные действия сотрудника. Контекст жалобы зависит от объекта и роли.|complaint|admin|admin|admin|report|reports admin/reports admin/assign|permissions
 moderation|8|Модерация жилья|Сопоставьте заявленные условия и статус проверки. Действия ограничены ролью сотрудника.|support|admin|admin|catalog|listing audit|admin/listings|housing
 admin|8|Пользователи и аудит|Разберите доступ модератора и администратора. Блокировка аккаунта влияет на существующие сессии.|support|admin|admin|admin|account audit|admin/users deactivate admin/overview admin/audit|permissions
 flags|8|Управление модулями|Сопоставьте включённые модули и доступность функций. Изменения действуют на весь текущий сценарий.|support|admin|admin|social|module|modules admin/modules|permissions

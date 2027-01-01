@@ -49,7 +49,7 @@ if (command === "stop") run("stop");
 if (command === "status") run("ps");
 if (command === "check")
   execFileSync(process.execPath, ["lab/smoke.mjs"], { env, stdio: "inherit" });
-if (["up", "open"].includes(command))
+if (!process.env.CI && ["up", "open"].includes(command))
   console.log(
     "Личная ссылка для входа. Не передавайте её другим людям.\nhttp://127.0.0.1:3099/lab/#key=" +
       LAB_KEY,

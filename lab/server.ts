@@ -5,7 +5,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import { compare, finance, report } from "./models";
-import { profiles } from "./scenarios";
+import { profiles, counters } from "./scenarios";
 import { weights } from "../apps/api/ranking";
 import { productNames } from "../packages/contracts/analytics";
 import { readFileSync } from "node:fs";
@@ -253,6 +253,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       res.setHeader("Set-Cookie", "lab_" + id + token.slice(2));
       return send(200, { path: "/" + user.path });
     }
+    case "/lab/counters":
+      return send(200, await counters());
     case "/lab/profiles":
       return send(200, {
         profiles: (await profiles()).map((x) => x.profile),

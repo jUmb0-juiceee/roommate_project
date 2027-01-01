@@ -30,9 +30,9 @@ if (process.argv[2]) {
     [...endpoints].filter((p) => !paths.includes(p)),
     [],
   );
-  console.log(
-    "Unmapped routes",
+  assert.deepEqual(
     paths.filter((p) => !endpoints.has(p)),
+    [],
   );
 }
 console.log(

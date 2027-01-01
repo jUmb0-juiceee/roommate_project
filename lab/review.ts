@@ -115,12 +115,24 @@ async function insert(r: Entry) {
 export async function restore(input: unknown, apply: boolean) {
   const b = backup.parse(input);
   return atomic(async () => {
-    const current = new Set((await records()).map((r) => r.id));
-    const fresh = b.records.filter((r) => !current.has(r.id));
+    const dbRows = await records();
+    const current = new Set(dbRows.map((r) => r.id));
+    const statuses = new Set(
+      dbRows.filter((r) => r.kind === "Ревизия").map((r) => r.feature),
+    );
+    const fresh = b.records.filter((r) => {
+      if (current.has(r.id)) return false;
+      if (r.kind === "Ревизия") {
+        if (statuses.has(r.feature)) return false;
+        statuses.add(r.feature);
+      }
+      return true;
+    });
+    const allowed = new Set(fresh.map((r) => r.id));
     if (apply) {
       for (const row of fresh) await insert(row);
       for (const h of b.history)
-        if (!current.has(h.id))
+        if (allowed.has(h.id))
           await query(
             sql`insert into history values(${h.id}::uuid,${h.revision}::int,${JSON.stringify(h)}::jsonb)`,
           );

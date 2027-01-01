@@ -1,5 +1,5 @@
 name: Check
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -29,6 +29,8 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: node scripts/audit.mjs
+      - run: node lab/registry-check.mjs
+      - run: LAB_KEY=validation LAB_DB_KEY=validation LAB_RUNTIME=validation docker compose -f compose.lab.yaml config --quiet
       - run: pnpm coverage
       - uses: actions/upload-artifact@v4
         with:
@@ -44,4 +46,18 @@ jobs:
       - run: |
           pnpm start > server.log 2>&1 &
           curl --retry 30 --retry-all-errors --retry-delay 2 -fsS "$ORIGIN/api/v1/health/ready"
+          node lab/registry-check.mjs live
           pnpm e2e
+  lab-integration:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/lab.mjs up
+      - run: node scripts/lab.mjs check
+      - if: always()
+        run: node scripts/lab.mjs stop

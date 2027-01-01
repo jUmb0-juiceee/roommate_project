@@ -116,13 +116,11 @@ export function finance(input: unknown) {
 export const synthetic = Array.from({ length: 24 }, (_, i) => {
   const start = Date.UTC(2026, 0, i < 12 ? 1 : 15, 10);
   const steps = [...funnelSteps, ...productNames.slice(5)];
-  return steps
-    .slice(0, 1 + (i % 9))
-    .map((name, j) => ({
-      actor: i,
-      name,
-      occurred: new Date(start + j * 3600000 * (1 + (i % 6))).toISOString(),
-    }));
+  return steps.slice(0, 1 + (i % 9)).map((name, j) => ({
+    actor: i,
+    name,
+    occurred: new Date(start + j * 3600000 * (1 + (i % 6))).toISOString(),
+  }));
 })
   .flat()
   .map((row, i) => ({ ...row, id: i + 1, environment: "lab" }));

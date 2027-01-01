@@ -1,3 +1,4 @@
+import { populate } from "./fixtures";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { spawn, execFileSync, type ChildProcess } from "node:child_process";
 import { mkdir, rm } from "node:fs/promises";
@@ -23,6 +24,18 @@ const identifiers: Record<Scenario, Prisma.Sql> = {
   routine: sql`room_lab_routine`,
   support: sql`room_lab_support`,
   privacy: sql`room_lab_privacy`,
+  draft: sql`room_lab_draft`,
+  sessions: sql`room_lab_sessions`,
+  candidates: sql`room_lab_candidates`,
+  blocked: sql`room_lab_blocked`,
+  thread: sql`room_lab_thread`,
+  invite: sql`room_lab_invite`,
+  joined: sql`room_lab_joined`,
+  complaint: sql`room_lab_complaint`,
+  split: sql`room_lab_split`,
+  settled: sql`room_lab_settled`,
+  complete: sql`room_lab_complete`,
+  scheduled: sql`room_lab_scheduled`,
 };
 export async function identity() {
   const r = await one<{ ok: boolean }>(
@@ -111,6 +124,18 @@ export async function verify(id: Scenario) {
  when 'deposit' then exists(select from bond_event where state='Принято' and (select sum(x) from unnest(shares)x)=300000)
  when 'routine' then exists(select from routine where kind='Расходы')
  when 'support' then exists(select from feedback)
+ when 'draft' then exists(select from account where email='newbie@room.test' and state='Черновик')
+ when 'sessions' then (select count(*) from session s join account a on a.id=s.uid where a.email='anna@room.test' and expires>now())>=2
+ when 'candidates' then exists(select from candidate) and exists(select from interest where kind='skip')
+ when 'blocked' then exists(select from blocked)
+ when 'thread' then (select count(*) from message where cid='aaaa0000-0000-4000-8000-000000000330')=3 and exists(select from reaction)
+ when 'invite' then exists(select from invite where expires>now())
+ when 'joined' then exists(select from member m join account a on a.id=m.uid where a.email='max@room.test')
+ when 'complaint' then exists(select from report)
+ when 'split' then (select count(distinct method) from work_item where title like 'Доли · %')=3
+ when 'settled' then exists(select from repayment where amount=47500 and state='Получено')
+ when 'complete' then exists(select from account where email='newbie@room.test' and state='Активна' and (profile->'hidden') ? 'social')
+ when 'scheduled' then exists(select from request where state='Просмотр подтверждён')
  when 'privacy' then exists(select from account where email='owner@room.test' and state='Пауза')
  else exists(select from account where email='ira@room.test' and state='Активна') end) ok`);
     return {
@@ -213,11 +238,26 @@ export async function change(
         sql`insert into prepared(id,version) values(${id},1)`,
       );
     }
-    const facts = await verify(id);
+
     if (active !== id) {
       await halt();
       await launch(id);
     }
+    if (!record || op === "reset") {
+      try {
+        await populate(id);
+      } catch (error) {
+        console.error(
+          "Scenario failed",
+          id,
+          error instanceof Error && /^[a-z/]+$/.test(error.message)
+            ? error.message
+            : "unknown",
+        );
+        throw error;
+      }
+    }
+    const facts = await verify(id);
     return facts;
   } finally {
     busy = false;
@@ -233,4 +273,18 @@ export async function profiles() {
   } finally {
     await p.$disconnect();
   }
+}
+export async function counters() {
+  await identity();
+  const rows = [] as { id: string; name: string; n: number }[];
+  for (const { id } of await prepared()) {
+    const [safe] = scenario(id);
+    const data = await target(safe, (p) =>
+      p.$queryRaw<{ name: string; n: number }[]>(
+        sql`select name,count(*)::int n from product_event where environment='development' group by name`,
+      ),
+    );
+    rows.push(...data.map((x) => ({ ...x, id: safe })));
+  }
+  return rows;
 }
