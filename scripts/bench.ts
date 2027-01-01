@@ -2,7 +2,7 @@ import { monitorEventLoopDelay } from "node:perf_hooks";
 import { freemem } from "node:os";
 import { randomBytes, createHash } from "node:crypto";
 import { db, query, one, sql, queryCount } from "../apps/api/db";
-import { routes } from "../apps/api/routes";
+import { routes, type SessionUser } from "../apps/api/routes";
 import "../apps/api/people";
 import "../apps/api/catalog";
 import "../apps/api/workspace";
@@ -155,6 +155,9 @@ async function run() {
       const route = routes.get("GET " + path)!,
         handler = await route.prepare(params),
         uid = id(who);
+      const viewer = await one<SessionUser>(
+        sql`select id, name, state, role, '' as token from account where id=${uid}`,
+      );
       if (http)
         await query(
           sql`insert into session(token,uid,expires) values(${hash},${uid},now()+interval '10 minutes') on conflict(token) do update set uid=excluded.uid`,
@@ -162,7 +165,7 @@ async function run() {
       const call = async () => {
         if (reference)
           return reference.searchPeople(reference.filters.parse(params), uid);
-        if (!http) return handler({ id: uid }, null!, null!);
+        if (!http) return handler(viewer, null!, null!);
         const res = await fetch(
           "http://127.0.0.1:" +
             (mode === "gateway"

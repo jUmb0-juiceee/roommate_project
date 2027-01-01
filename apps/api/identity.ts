@@ -1,7 +1,7 @@
 import { track } from "./analytics";
 import { stopRequests } from "./groups";
 import { route, empty, demo } from "./routes";
-import { check, query, one, first, sql } from "./db";
+import { check, query, one, first, sql, afterCommit } from "./db";
 import { profile, complete, text } from "../../packages/contracts";
 import { z } from "zod";
 import { hash, verify } from "argon2";
@@ -54,12 +54,14 @@ for (const method of ["login", "register"])
         sql`insert into session values(${token},${uid},now()+interval '14 days')`,
       );
       await query(sql`update account set seen=now() where id=${uid}`);
-      res.cookie("rm", raw, {
-        httpOnly: true,
-        sameSite: "lax",
-        secure: process.env.APP_ENV === "production",
-        maxAge: 1209600000,
-        path: "/",
+      afterCommit(async () => {
+        res.cookie("rm", raw, {
+          httpOnly: true,
+          sameSite: "lax",
+          secure: process.env.APP_ENV === "production",
+          maxAge: 1209600000,
+          path: "/",
+        });
       });
       return { id: uid };
     },
@@ -67,7 +69,9 @@ for (const method of ["login", "register"])
   );
 route("POST auth/logout", empty, async (_, u, req, res) => {
   await query(sql`delete from session where token=${u.token}`);
-  res.clearCookie("rm");
+  afterCommit(async () => {
+    res.clearCookie("rm");
+  });
 });
 const me = (u: { id?: string }) =>
   one(

@@ -84,7 +84,7 @@ route(
       await chat(u.id, m.cid);
     } else
       await one(
-        sql`select id from asset where id=${id} and (uid=${u.id || ""} or exists(select from listing where ${id}=any(photos) and ((state='Опубликовано' and expires>now()) or ${["admin", "moderator"].includes(u.role)})) or exists(select from account where (avatar=${id} or profile->'gallery' @> jsonb_build_array(${id}::text)) and state='Активна' and status='active' and ${!!u.id} and not exists(select from barriers where src=${u.id || ""} and dst=account.id)))`,
+        sql`select id from asset where id=${id} and (uid=${u.id || ""} or exists(select from listing where ${id}=any(photos) and ((state='Опубликовано' and expires>now()) or ${u.role === "admin" || u.role === "moderator"})) or exists(select from account where (avatar=${id} or profile->'gallery' @> jsonb_build_array(${id}::text)) and state='Активна' and status='active' and ${!!u.id} and not exists(select from barriers where src=${u.id || ""} and dst=account.id)))`,
       );
     res.type("image/webp").send(await storage.get(id));
   },

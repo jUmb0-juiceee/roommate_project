@@ -1,4 +1,5 @@
 import { PrismaClient, Prisma } from "@prisma/client";
+import { setTimeout as delay } from "node:timers/promises";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { HttpException } from "@nestjs/common";
 export const db = new PrismaClient();
@@ -64,8 +65,10 @@ export async function atomic<T>(fn: () => Promise<T>): Promise<T> {
         i < 4 &&
         (e.code === "P2034" ||
           ["40001", "40P01"].includes(String(e.meta?.code)))
-      )
+      ) {
+        await delay((8 + Math.random() * 16) * 2 ** i);
         continue;
+      }
       if (e.meta?.code === "23505") fail("Такая запись уже существует");
       throw e;
     }

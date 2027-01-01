@@ -1,5 +1,5 @@
 import { db, query, one, sql, queryCount } from "../apps/api/db";
-import { routes } from "../apps/api/routes";
+import { routes, type SessionUser } from "../apps/api/routes";
 import "../apps/api/people";
 import "../apps/api/catalog";
 import { persona } from "../tests/helpers";
@@ -23,12 +23,15 @@ async function run() {
     const r = routes.get("GET people")!;
     const times = [];
     let calls = 0;
+    const viewer = await one<SessionUser>(
+      sql`select id, name, state, role, '' as token from account where id=${user}`,
+    );
     for (let i = 0; i < 6; i++) {
       const before = queryCount,
         t = performance.now();
       const rows = (await (
         await r.prepare({ page: 0 })
-      )({ id: user }, null!, null!)) as unknown[];
+      )(viewer, null!, null!)) as unknown[];
       if (rows.length !== 20) throw Error("bad result");
       calls = queryCount - before;
       if (i) times.push(Math.round(performance.now() - t));

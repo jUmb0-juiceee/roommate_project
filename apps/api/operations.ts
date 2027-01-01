@@ -103,7 +103,9 @@ export function failure(e: unknown, res: Response) {
   const temporary =
     e instanceof Prisma.PrismaClientInitializationError ||
     (e instanceof Prisma.PrismaClientKnownRequestError &&
-      ["P1001", "P1002", "P1017", "P2024", "P2034"].includes(e.code));
+      (["P1001", "P1002", "P1017", "P2024", "P2034"].includes(e.code) ||
+        (e.code === "P2010" &&
+          ["40001", "40P01"].includes(String(e.meta?.code)))));
   const status =
     e instanceof HttpException
       ? e.getStatus()

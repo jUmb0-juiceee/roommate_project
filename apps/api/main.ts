@@ -11,7 +11,7 @@ import { rateLimit } from "express-rate-limit";
 import { configuration } from "./environment";
 import { docs } from "./openapi";
 import { Metrics, Jobs, sessionHash, observe, failure } from "./operations";
-import { routes, demo } from "./routes";
+import { routes, demo, type SessionUser } from "./routes";
 import { db, first, sql, atomic, check, fail } from "./db";
 import "./identity";
 import { collectDeleted } from "./media";
@@ -59,9 +59,11 @@ class Api {
       const handler = await r.prepare(write ? req.body : req.query);
       const token = sessionHash(req);
       const execute = async () => {
-        const u = await first(
-          sql`select a.id,a.role,a.state,a.name,s.token from session s join account a on a.id=s.uid where token=${token} and expires>now() and status='active'`,
-        );
+        const u = !req.headers.cookie
+          ? undefined
+          : await first<SessionUser>(
+              sql`select a.id,a.role,a.state,a.name,s.token from session s join account a on a.id=s.uid where token=${token} and expires>now() and status='active'`,
+            );
         if (r.access !== "public") {
           check(u, "Войдите в аккаунт", 401);
           check(
