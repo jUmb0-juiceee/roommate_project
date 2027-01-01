@@ -1,0 +1,51 @@
+name: roommate-lab
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      LAB_RUNTIME: ${LAB_RUNTIME:?use pnpm lab:up}
+      POSTGRES_USER: lab_control
+      POSTGRES_DB: room_lab
+      POSTGRES_PASSWORD: ${LAB_DB_KEY:?use pnpm lab:up}
+    volumes:
+      - labpg:/var/lib/postgresql/data
+      - ./lab/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -h 127.0.0.1 -U lab_control -d room_lab"]
+      interval: 3s
+      retries: 30
+  api:
+    image: roommate-local
+    init: true
+    command: ["pnpm","exec","tsx","lab/server.ts"]
+    depends_on:
+      db: {condition: service_healthy}
+    ports: ["127.0.0.1:3099:3099"]
+    environment:
+      APP_ENV: development
+      PRODUCT_LAB: "roommate-lab"
+      LAB_RUNTIME: ${LAB_RUNTIME:?use pnpm lab:up}
+      LAB_KEY: ${LAB_KEY:?use pnpm lab:up}
+      LAB_VERSION: ${LAB_VERSION:-unknown}
+      DATABASE_URL: postgresql://lab_control:${LAB_DB_KEY:?use pnpm lab:up}@db:5432/room_lab
+    volumes:
+      - labmedia:/app/media
+      - ./lab:/app/lab:ro
+      - ./apps/api/matching.ts:/app/apps/api/matching.ts:ro
+      - ./FUNCTIONAL_REVIEW.md:/app/FUNCTIONAL_REVIEW.md:ro
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3099/lab/live').then(r=>process.exit(+!r.ok))"]
+      interval: 4s
+      retries: 35
+  web:
+    image: roommate-local
+    command: ["pnpm","exec","next","start","apps/web","-H","0.0.0.0"]
+    environment:
+      NEXT_TELEMETRY_DISABLED: "1"
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/').then(r=>process.exit(+!r.ok))"]
+      interval: 5s
+      retries: 20
+volumes:
+  labpg:
+  labmedia:

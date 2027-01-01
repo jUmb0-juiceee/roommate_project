@@ -20,3 +20,5 @@ media-backup
 .local-backups
 
 coverage/
+
+lab/

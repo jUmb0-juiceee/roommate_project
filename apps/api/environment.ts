@@ -31,7 +31,8 @@ export function configuration(env: NodeJS.ProcessEnv) {
     (mode === "test" && !/^room_(test|load(_after|06)?)$/.test(database)) ||
     (mode === "production" &&
       (site.protocol !== "https:" ||
-        /^room_(demo|test|load|clean|restore)/.test(database)))
+        env.PRODUCT_LAB !== undefined ||
+        /^room_(demo|test|load|clean|restore|lab)/.test(database)))
   )
     throw Error("Unsafe environment");
   const port = Number(env.API_PORT ?? 4000);

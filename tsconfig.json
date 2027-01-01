@@ -15,6 +15,7 @@
     "packages/**/*.ts",
     "prisma/*.ts",
     "tests/*.ts",
-    "scripts/*.ts"
+    "scripts/*.ts",
+    "lab/*.ts"
   ]
 }
