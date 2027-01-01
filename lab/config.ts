@@ -129,7 +129,7 @@ export function actor(id: string, login: string) {
     login,
     path:
       id === "start"
-        ? "register"
+        ? "profile"
         : login === "owner" && id === "rent"
           ? "listings"
           : login === "former" && id === "support"

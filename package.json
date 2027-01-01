@@ -10,6 +10,7 @@
     "lab:open": "node scripts/lab.mjs open",
     "lab:stop": "node scripts/lab.mjs stop",
     "lab:status": "node scripts/lab.mjs status",
+    "lab:browser": "node scripts/lab.mjs browser",
     "lab:check": "node scripts/lab.mjs check",
     "start": "concurrently \"pnpm api\" \"next start apps/web -H 127.0.0.1\"",
     "dev": "concurrently \"pnpm api\" \"next dev apps/web -H 127.0.0.1 --webpack\"",

@@ -1,4 +1,4 @@
-import { weights } from "./ranking";
+import { weights as defaults } from "./ranking";
 import { habits } from "../../packages/contracts";
 import type { Row } from "./db";
 const day = (d: string) => Date.parse(d) / 86400000;
@@ -9,6 +9,18 @@ function overlap(a: number, b: number, c: number, d: number) {
   );
 }
 export function match(a: Row, b: Row) {
+  return evaluateMatch(a, b, defaults);
+}
+export function evaluateMatch(
+  a: Row,
+  b: Row,
+  weights: Readonly<Record<keyof typeof defaults, number>>,
+  explain?: (reason: string) => void,
+) {
+  function reject(reason: string) {
+    explain?.(reason);
+    return null;
+  }
   if (
     !a ||
     !b ||
@@ -21,7 +33,13 @@ export function match(a: Row, b: Row) {
     !["2", "3"].some((n) => a.size.includes(n) && b.size.includes(n)) ||
     (a.goal === "Подселение" && b.goal === "Подселение")
   )
-    return null;
+    return reject(
+      a?.city !== b?.city
+        ? "Разные города"
+        : a?.goal === "Подселение" && b?.goal === "Подселение"
+          ? "Оба ищут подселение"
+          : "Размер группы или обязательные поля",
+    );
   const dates = overlap(
       day(a.startdate),
       day(a.enddate),
@@ -29,7 +47,8 @@ export function match(a: Row, b: Row) {
       day(b.enddate),
     ),
     terms = overlap(a.min, a.max, b.min, b.max);
-  if (!(dates > 0 && terms > 0)) return null;
+  if (!(dates > 0 && terms > 0))
+    return reject(dates <= 0 ? "Не совпадают даты" : "Не совпадают сроки");
   const common = a.districts.filter((d: string) =>
     b.districts.includes(d),
   ).length;
@@ -40,7 +59,7 @@ export function match(a: Row, b: Row) {
     a.districtRule === "Строго" &&
     b.districtRule === "Строго"
   )
-    return null;
+    return reject("Нет общего обязательного района");
   const values: Record<string, number> = {};
   for (const h of habits) {
     const x = a[h],
@@ -50,7 +69,15 @@ export function match(a: Row, b: Row) {
       [a[r], b[r]].includes("Строго") &&
       (!x || !y || (x !== y && ![x, y].includes("Гибкий")))
     )
-      return null;
+      return reject(
+        "Строгое условие · " +
+          {
+            sleep: "режим сна",
+            clean: "чистота",
+            noise: "шум",
+            guests: "гости",
+          }[h],
+      );
     if (
       !x ||
       !y ||
@@ -69,7 +96,10 @@ export function match(a: Row, b: Row) {
       ["pet", "pets"],
       ["smoke", "smoking"],
     ]) {
-      if (x[rule] === "Нельзя" && y[fact] !== "Нет") return null;
+      if (x[rule] === "Нельзя" && y[fact] !== "Нет")
+        return reject(
+          fact === "pet" ? "Ограничение на питомцев" : "Ограничение на курение",
+        );
       if (x[rule] && y[fact])
         tolerances.push(
           Number(!(y[fact] === "Да" && x[rule] === "Нежелательно")),

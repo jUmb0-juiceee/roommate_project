@@ -223,3 +223,14 @@ export async function change(
     busy = false;
   }
 }
+export async function profiles() {
+  await identity();
+  const p = client("room_demo");
+  try {
+    return await p.$queryRaw<{ profile: unknown }[]>(
+      sql`select profile from account where state='Активна' and email like '%@room.test' order by id limit 40`,
+    );
+  } finally {
+    await p.$disconnect();
+  }
+}

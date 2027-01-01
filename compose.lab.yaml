@@ -31,6 +31,7 @@ services:
     volumes:
       - labmedia:/app/media
       - ./lab:/app/lab:ro
+      - ./apps/api/funnel.ts:/app/apps/api/funnel.ts:ro
       - ./apps/api/matching.ts:/app/apps/api/matching.ts:ro
       - ./FUNCTIONAL_REVIEW.md:/app/FUNCTIONAL_REVIEW.md:ro
     healthcheck:

@@ -4,6 +4,10 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
+import { compare, finance, report } from "./models";
+import { profiles } from "./scenarios";
+import { weights } from "../apps/api/ranking";
+import { productNames } from "../packages/contracts/analytics";
 import { readFileSync } from "node:fs";
 import { createHmac } from "node:crypto";
 import { z } from "zod";
@@ -32,6 +36,7 @@ const session = createHmac("sha256", key).update("local-session").digest("hex");
 const api = "http://127.0.0.1:4000/api/";
 const pages = new Map([
   ["/lab/", "index.html"],
+  ["/lab/boot.js", "boot.js"],
   ["/lab/app.js", "app.js"],
   ["/lab/style.css", "style.css"],
   ["/lab/registry.js", "registry.js"],
@@ -124,6 +129,12 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; style-src 'self' 'unsafe-inline'",
   );
   const file = pages.get(path);
+  if (
+    file &&
+    !authorized &&
+    !["index.html", "boot.js", "style.css"].includes(file)
+  )
+    return send(401, {});
   if (file && req.method === "GET") {
     res.setHeader(
       "Content-Type",
@@ -181,7 +192,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       const questions = readFileSync("FUNCTIONAL_REVIEW.md", "utf8")
         .split(/\r?\n/)
         .filter((s) => /^\d+\. /.test(s))
-        .slice(0, 9);
+        .slice(0, 10);
       return send(200, {
         version: process.env.LAB_VERSION,
         questions,
@@ -242,6 +253,19 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       res.setHeader("Set-Cookie", "lab_" + id + token.slice(2));
       return send(200, { path: "/" + user.path });
     }
+    case "/lab/profiles":
+      return send(200, {
+        profiles: (await profiles()).map((x) => x.profile),
+        weights,
+      });
+    case "/lab/match":
+      return send(200, compare(input));
+    case "/lab/finance":
+      return send(200, finance(input));
+    case "/lab/funnel":
+      return send(200, await report(input));
+    case "/lab/events":
+      return send(200, productNames);
     case "/lab/save":
       return send(200, await save(input));
     case "/lab/backup":

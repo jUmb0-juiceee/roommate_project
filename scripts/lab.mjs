@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 const command = process.argv[2];
 if (
-  !["up", "status", "open", "stop", "check"].includes(command) ||
+  !["up", "status", "open", "stop", "check", "browser"].includes(command) ||
   process.env.APP_ENV === "production"
 )
   throw Error("Local lab only");
@@ -54,3 +54,9 @@ if (["up", "open"].includes(command))
     "Личная ссылка для входа. Не передавайте её другим людям.\nhttp://127.0.0.1:3099/lab/#key=" +
       LAB_KEY,
   );
+
+if (command === "browser")
+  execFileSync(process.execPath, ["lab/browser.mjs"], {
+    env,
+    stdio: "inherit",
+  });
